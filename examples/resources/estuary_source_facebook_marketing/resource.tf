@@ -64,7 +64,7 @@ resource "estuary_source_facebook_marketing" "ads" {
 
 # A capture created through the dashboard login, imported with its secrets left out.
 resource "estuary_source_facebook_marketing" "imported" {
-  name = "ads/imported"
+  name = "acmeCo/ads/imported"
 
   config = {
     account_ids = "123456789"

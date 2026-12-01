@@ -99,7 +99,7 @@ A capture created through the dashboard's Facebook login, imported with its secr
 
 ```hcl
 resource "estuary_source_facebook_marketing" "imported" {
-  name = "ads/imported"
+  name = "acmeCo/ads/imported"
 
   config = {
     account_ids = "123456789"
@@ -122,6 +122,8 @@ resource "estuary_source_facebook_marketing" "imported" {
 ```bash
 terraform import estuary_source_facebook_marketing.imported acmeCo/ads/imported/source-facebook-marketing-native
 ```
+
+Set `name` with the tenant in the configuration, such as `acmeCo/ads/imported`, as the import stores it. Without the tenant, the first plan shows a change to `name`. Applying it only rewrites `name` in state and publishes nothing.
 
 Secrets and bindings aren't imported, see [Existing Pipelines](../../../docs/guides/existing-pipelines.md). A configuration that matches the live endpoint and sets none of its secrets plans no changes, and applies keep the secrets Estuary holds.
 

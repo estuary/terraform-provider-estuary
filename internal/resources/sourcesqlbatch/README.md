@@ -145,6 +145,8 @@ terraform import estuary_source_mysql_batch.shop acmeCo/shop/source-mysql-batch
 terraform import estuary_source_redshift_batch.warehouse acmeCo/warehouse/source-redshift-batch
 ```
 
+Set `name` with the tenant in the configuration, such as `acmeCo/warehouse`, as the import stores it. Without the tenant, the first plan shows a change to `name`. Applying it only rewrites `name` in state and publishes nothing.
+
 Secrets and bindings aren't imported, see [Existing Pipelines](../../../docs/guides/existing-pipelines.md). A configuration that matches the live endpoint and leaves `password` out plans no changes, and applies keep the password Estuary holds. Once the configuration sets a secret or changes `config`, the apply publishes the endpoint with the secrets the configuration sets and no others, so set all of them in that change.
 
 `config.network_tunnel.ssh_forwarding` requires its `private_key`, so a capture behind an SSH tunnel always takes that second path: the first plan after its import shows the `password_hash` and `private_key_hash` attributes, and the apply publishes the endpoint with the configured secrets and leaves the bindings as they are.

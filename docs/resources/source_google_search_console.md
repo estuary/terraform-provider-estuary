@@ -107,7 +107,7 @@ resource "estuary_source_google_search_console" "oauth" {
 
 # A capture created through the dashboard login, imported with its secrets left out.
 resource "estuary_source_google_search_console" "imported" {
-  name = "seo/imported"
+  name = "acmeCo/seo/imported"
 
   config = {
     site_urls  = ["sc-domain:acme.example"]

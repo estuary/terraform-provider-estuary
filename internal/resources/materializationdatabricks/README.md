@@ -162,6 +162,8 @@ resource "estuary_materialization_databricks" "raw" {
 terraform import estuary_materialization_databricks.lakehouse acmeCo/lakehouse/materialize-databricks
 ```
 
+Set `name` with the tenant in the configuration, such as `acmeCo/lakehouse`, as the import stores it. Without the tenant, the first plan shows a change to `name`. Applying it only rewrites `name` in state and publishes nothing.
+
 Secrets and bindings aren't imported, see [Existing Pipelines](../../../docs/guides/existing-pipelines.md). A configuration that matches the live endpoint and sets none of its secrets plans no changes, and applies keep the secrets Estuary holds. Once the configuration sets a secret or changes the endpoint, the apply publishes the endpoint with the secrets the configuration sets, so set all of them then. `config.dbt_job_trigger` requires its `api_key`, so a materialization with a dbt trigger always takes that path.
 
 A materialization on the `:v2` image imports too, with `image = "ghcr.io/estuary/materialize-databricks:v2"` in the configuration. That image has no `OAuth2 M2M` credentials and no `additional_table_create_sql`. It also has two options the resource doesn't manage, which the import names in a warning:

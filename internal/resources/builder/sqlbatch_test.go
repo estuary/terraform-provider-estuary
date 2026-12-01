@@ -204,9 +204,10 @@ func TestSQLBatchImportBehindAnSSHTunnelPlansOnlyItsSecrets(test *testing.T) {
 	var config redshiftbatch.Config = redshiftbatch.Config{
 		Connection: sqlbatch.Connection{Address: "acme.abc123.us-east-1.redshift.amazonaws.com:5439", User: "flow_capture", Password: "<secret>"},
 		Database:   "analytics",
-		NetworkTunnel: &sqlbatch.NetworkTunnel{SSHForwarding: &sqlbatch.SSHForwarding{
-			SSHForwarding: endpoint.SSHForwarding{SSHEndpoint: "ssh://ec2-user@bastion.example.com:22", PrivateKey: "<private-key>"},
-			KnownHosts:    "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample",
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint: "ssh://ec2-user@bastion.example.com:22",
+			PrivateKey:  "<private-key>",
+			KnownHosts:  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample",
 		}},
 	}
 
@@ -232,8 +233,9 @@ func TestSQLBatchImportBehindAnSSHTunnelPlansOnlyItsSecrets(test *testing.T) {
 }
 
 func TestSQLBatchSecretsAreWriteOnly(test *testing.T) {
-	var tunnel *sqlbatch.NetworkTunnel = &sqlbatch.NetworkTunnel{SSHForwarding: &sqlbatch.SSHForwarding{
-		SSHForwarding: endpoint.SSHForwarding{SSHEndpoint: "ssh://ec2-user@bastion.example.com:22", PrivateKey: "<private-key>"},
+	var tunnel *endpoint.NetworkTunnel = &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+		SSHEndpoint: "ssh://ec2-user@bastion.example.com:22",
+		PrivateKey:  "<private-key>",
 	}}
 
 	mysqlCodec, err := newCodec[captureDocument[mysqlbatch.Config, mysqlbatch.Resource]](mysqlBatchConnector, captureType[mysqlbatch.Resource]())

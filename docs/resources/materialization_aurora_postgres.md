@@ -337,6 +337,11 @@ Required:
 - `private_key` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Private key used to connect to the SSH server. Write-only.
 - `ssh_endpoint` (String) Endpoint of the SSH server, in the form ssh://user@hostname[:port]. The plan rejects a password in it, such as user:password@, as state and logs would hold it in plain text: authenticate with private_key. A password found in the live value shows as ***.
 
+Optional:
+
+- `known_hosts` (String) Host keys of the SSH server the connector verifies it against, in OpenSSH known_hosts format, one per line, as ssh-keyscan prints them (e.g., '[bastion.example.com]:2222 ssh-ed25519 AAAA...').
+- `skip_host_key_verification` (Boolean) Connects without verifying the host key of the SSH server. The dashboard hides it: prefer known_hosts.
+
 Read-Only:
 
 - `private_key_hash` (String, Sensitive) Salted hash of private_key, detecting its changes without storing it.

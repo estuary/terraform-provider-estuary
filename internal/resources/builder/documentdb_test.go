@@ -1,9 +1,7 @@
 package builder
 
 import (
-	"context"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/estuary/terraform-provider-estuary/internal/catalog"
@@ -11,8 +9,6 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/mongodb"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
 	"github.com/estuary/terraform-provider-estuary/internal/utils"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
@@ -72,8 +68,7 @@ const documentDBLive string = `
 	expectPubId: "11:22:33:44:55:66:77:88"
 `
 
-// documentDBTunnelLive is an Amazon DocumentDB capture behind an SSH tunnel whose host keys are set, a setting the
-// connector schema has and the MongoDB spec doesn't map.
+// documentDBTunnelLive is an Amazon DocumentDB capture behind an SSH tunnel whose host keys are set.
 const documentDBTunnelLive string = `
 	endpoint:
 		connector:
@@ -168,10 +163,9 @@ func TestDocumentDBImportPlansOnlyItsPassword(test *testing.T) {
 	}
 }
 
-// The import names the SSH host key settings the spec doesn't map, and the first apply, which publishes the endpoint
-// for its required secrets, publishes it without them.
-func TestDocumentDBImportNamesTheHostKeysItDoesNotManage(test *testing.T) {
-	var ctx context.Context = context.Background()
+// The SSH host keys of a tunnel are imported like the rest of the endpoint, and the first apply, which publishes the
+// endpoint for its required secrets, publishes them as configured.
+func TestDocumentDBImportKeepsTheHostKeysOfItsTunnel(test *testing.T) {
 	var config mongodb.Config = mongodb.Config{
 		Address:  "mongodb://acme.cluster-abc123.us-east-1.docdb.amazonaws.com:27017",
 		User:     "flow_capture",
@@ -179,22 +173,13 @@ func TestDocumentDBImportNamesTheHostKeysItDoesNotManage(test *testing.T) {
 		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
 			SSHEndpoint: "ssh://ec2-user@bastion.example.com:22",
 			PrivateKey:  "<private-key>",
+			KnownHosts:  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample",
 		}},
 	}
 
 	entry := newConnectorCapture[mongodb.Config, mongodb.Resource](test, documentDBConnector, documentDBTunnelLive)
 
-	var importResp resource.ImportStateResponse = resource.ImportStateResponse{
-		State: tfsdk.State{Schema: entry.codec.Schema(), Raw: tftypes.NewValue(entry.codec.valueType, nil)},
-	}
-
-	entry.ImportState(ctx, resource.ImportStateRequest{ID: "acmeCo/shop/source-amazon-documentdb"}, &importResp)
-
-	if warnings := importResp.Diagnostics.Warnings(); importResp.Diagnostics.HasError() || len(warnings) != 1 || !strings.Contains(warnings[0].Detail(), "knownHosts") {
-		test.Fatalf("import diagnostics = %v, want one warning naming knownHosts", importResp.Diagnostics)
-	}
-
-	var state tftypes.Value = entry.importState(test, "acmeCo/shop/source-amazon-documentdb", true)
+	var state tftypes.Value = entry.importState(test, "acmeCo/shop/source-amazon-documentdb", false)
 
 	entry.assertPlansOnlySecretHashes(test, "acmeCo/shop", documentDBSpec(false, config), state,
 		configAttributePath("password"),
@@ -203,9 +188,13 @@ func TestDocumentDBImportNamesTheHostKeysItDoesNotManage(test *testing.T) {
 
 	published, _ := entry.apply(test, "acmeCo/shop", documentDBSpec(false, config), state)
 
-	var want map[string]any = map[string]any{"sshEndpoint": "ssh://ec2-user@bastion.example.com:22", "privateKey": "<private-key>"}
+	var want map[string]any = map[string]any{
+		"sshEndpoint": "ssh://ec2-user@bastion.example.com:22",
+		"privateKey":  "<private-key>",
+		"knownHosts":  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample",
+	}
 
 	if forwarding := utils.Lookup(published, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey, "networkTunnel", "sshForwarding"); !reflect.DeepEqual(forwarding, want) {
-		test.Errorf("published sshForwarding = %v, want the configured tunnel without the host keys, %v", forwarding, want)
+		test.Errorf("published sshForwarding = %v, want the configured tunnel with its host keys, %v", forwarding, want)
 	}
 }

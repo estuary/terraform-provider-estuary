@@ -1,4 +1,4 @@
-package builder
+package sourcegooglesearchconsole
 
 import (
 	"testing"
@@ -6,14 +6,10 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/googlesearchconsole"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/builder"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/resourcetest"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
-
-var googleSearchConsoleConnector Connector = Connector{
-	TypeName:      "source_google_search_console",
-	Image:         googlesearchconsole.Image,
-	ConnectorName: googlesearchconsole.ConnectorName,
-}
 
 // googleSearchConsoleBindings are the bindings of a Google Search Console capture as discovery publishes them: an
 // incremental stream with its cursor, a custom report and a full refresh stream, with their resource paths.
@@ -113,8 +109,8 @@ var googleSearchConsoleDeclared []capture.Binding[googlesearchconsole.Resource] 
 	},
 }
 
-func googleSearchConsoleSpec(discovers bool, config googlesearchconsole.Config, bindings ...capture.Binding[googlesearchconsole.Resource]) CaptureSpec[googlesearchconsole.Config, googlesearchconsole.Resource] {
-	var spec CaptureSpec[googlesearchconsole.Config, googlesearchconsole.Resource] = CaptureSpec[googlesearchconsole.Config, googlesearchconsole.Resource]{
+func googleSearchConsoleSpec(discovers bool, config googlesearchconsole.Config, bindings ...capture.Binding[googlesearchconsole.Resource]) builder.CaptureSpec[googlesearchconsole.Config, googlesearchconsole.Resource] {
+	var spec builder.CaptureSpec[googlesearchconsole.Config, googlesearchconsole.Resource] = builder.CaptureSpec[googlesearchconsole.Config, googlesearchconsole.Resource]{
 		Endpoint: endpoint.ConnectorSpec[googlesearchconsole.Config]{Connector: endpoint.Connector[googlesearchconsole.Config]{Image: googlesearchconsole.Image, Config: config}},
 		Bindings: bindings,
 	}
@@ -127,7 +123,7 @@ func googleSearchConsoleSpec(discovers bool, config googlesearchconsole.Config, 
 }
 
 func TestGoogleSearchConsoleSamplesRoundTrip(test *testing.T) {
-	assertCaptureSamplesRoundTrip[googlesearchconsole.Config, googlesearchconsole.Resource](test, googleSearchConsoleConnector, "../../catalog/capture/googlesearchconsole/testdata")
+	resourcetest.AssertCaptureSamplesRoundTrip[googlesearchconsole.Config, googlesearchconsole.Resource](test, connector, "../../catalog/capture/googlesearchconsole/testdata")
 }
 
 // A capture created through the dashboard login imports with its OAuth secrets left out of the configuration, which
@@ -140,12 +136,12 @@ func TestGoogleSearchConsoleImportOfADashboardLoginPlansNoChanges(test *testing.
 		Credentials:   googlesearchconsole.Credentials{AuthType: googlesearchconsole.AuthTypeClient},
 	}
 
-	entry := newConnectorCapture[googlesearchconsole.Config, googlesearchconsole.Resource](test, googleSearchConsoleConnector, googleSearchConsoleLive)
+	entry := resourcetest.NewCapture[googlesearchconsole.Config, googlesearchconsole.Resource](test, New, connector, googleSearchConsoleLive)
 
-	var state tftypes.Value = entry.importState(test, "acmeCo/seo/source-google-search-console", false)
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/seo/source-google-search-console", false)
 
-	entry.assertPlansNoChanges(test, "acmeCo/seo", googleSearchConsoleSpec(true, config), state)
-	entry.assertAppliesWithoutPublishing(test, "acmeCo/seo", googleSearchConsoleSpec(true, config, googleSearchConsoleDeclared...), state)
+	entry.AssertPlansNoChanges(test, "acmeCo/seo", googleSearchConsoleSpec(true, config), state)
+	entry.AssertAppliesWithoutPublishing(test, "acmeCo/seo", googleSearchConsoleSpec(true, config, googleSearchConsoleDeclared...), state)
 }
 
 func TestGoogleSearchConsoleImportWithAServiceAccountPlansNoChanges(test *testing.T) {
@@ -156,22 +152,18 @@ func TestGoogleSearchConsoleImportWithAServiceAccountPlansNoChanges(test *testin
 		Credentials: googlesearchconsole.Credentials{AuthType: googlesearchconsole.AuthTypeService, Email: "admin@acme.example"},
 	}
 
-	entry := newConnectorCapture[googlesearchconsole.Config, googlesearchconsole.Resource](test, googleSearchConsoleConnector, googleSearchConsoleServiceLive)
+	entry := resourcetest.NewCapture[googlesearchconsole.Config, googlesearchconsole.Resource](test, New, connector, googleSearchConsoleServiceLive)
 
-	var state tftypes.Value = entry.importState(test, "acmeCo/seo/source-google-search-console", false)
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/seo/source-google-search-console", false)
 
-	entry.assertPlansNoChanges(test, "acmeCo/seo", googleSearchConsoleSpec(false, config), state)
-	entry.assertAppliesWithoutPublishing(test, "acmeCo/seo", googleSearchConsoleSpec(false, config, googleSearchConsoleDeclared...), state)
+	entry.AssertPlansNoChanges(test, "acmeCo/seo", googleSearchConsoleSpec(false, config), state)
+	entry.AssertAppliesWithoutPublishing(test, "acmeCo/seo", googleSearchConsoleSpec(false, config, googleSearchConsoleDeclared...), state)
 }
 
 func TestGoogleSearchConsoleSecretsAreWriteOnly(test *testing.T) {
-	codec, err := newCodec[captureDocument[googlesearchconsole.Config, googlesearchconsole.Resource]](googleSearchConsoleConnector, captureType[googlesearchconsole.Resource]())
+	entry := resourcetest.NewCapture[googlesearchconsole.Config, googlesearchconsole.Resource](test, New, connector, "")
 
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	config, err := codec.Value("seo", googleSearchConsoleSpec(false, googlesearchconsole.Config{
+	entry.AssertWriteOnly(test, "seo", googleSearchConsoleSpec(false, googlesearchconsole.Config{
 		SiteURLs:  []string{"sc-domain:acme.example"},
 		StartDate: "2024-01-01",
 		Credentials: googlesearchconsole.Credentials{
@@ -182,21 +174,15 @@ func TestGoogleSearchConsoleSecretsAreWriteOnly(test *testing.T) {
 			ServiceAccountInfo: `{"type": "service_account"}`,
 			Email:              "admin@acme.example",
 		},
-	}))
-
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	assertWriteOnly(test, codec.secrets, config,
-		configAttributePath("credentials", "client_id"),
-		configAttributePath("credentials", "client_secret"),
-		configAttributePath("credentials", "refresh_token"),
-		configAttributePath("credentials", "service_account_info"),
+	}),
+		resourcetest.ConfigPath("credentials", "client_id"),
+		resourcetest.ConfigPath("credentials", "client_secret"),
+		resourcetest.ConfigPath("credentials", "refresh_token"),
+		resourcetest.ConfigPath("credentials", "service_account_info"),
 	)
 
 	for _, name := range []string{"auth_type", "email"} {
-		if path := configAttributePath("credentials", name); codec.secrets.attribute(path) {
+		if path := resourcetest.ConfigPath("credentials", name); entry.WriteOnly(path) {
 			test.Errorf("%s is a secret, want it readable in state", path)
 		}
 	}

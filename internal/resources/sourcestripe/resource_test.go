@@ -1,4 +1,4 @@
-package builder
+package sourcestripe
 
 import (
 	"testing"
@@ -7,14 +7,10 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/native"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/stripe"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/builder"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/resourcetest"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
-
-var stripeConnector Connector = Connector{
-	TypeName:      "source_stripe",
-	Image:         stripe.Image,
-	ConnectorName: stripe.ConnectorName,
-}
 
 // stripeLive is a Stripe capture as the dashboard publishes it: a sealed API key, explicit defaults, discovered
 // bindings with their resource paths, one of them backfilled on a schedule, and a runtime shard flag.
@@ -64,8 +60,8 @@ const stripeLive string = `
 	expectPubId: "11:22:33:44:55:66:77:88"
 `
 
-func stripeSpec(config stripe.Config, bindings ...capture.Binding[stripe.Resource]) CaptureSpec[stripe.Config, stripe.Resource] {
-	return CaptureSpec[stripe.Config, stripe.Resource]{
+func stripeSpec(config stripe.Config, bindings ...capture.Binding[stripe.Resource]) builder.CaptureSpec[stripe.Config, stripe.Resource] {
+	return builder.CaptureSpec[stripe.Config, stripe.Resource]{
 		AutoDiscover: &capture.AutoDiscover{AddNewBindings: true, EvolveIncompatibleCollections: true},
 		Endpoint:     endpoint.ConnectorSpec[stripe.Config]{Connector: endpoint.Connector[stripe.Config]{Image: stripe.Image, Config: config}},
 		Bindings:     bindings,
@@ -73,7 +69,7 @@ func stripeSpec(config stripe.Config, bindings ...capture.Binding[stripe.Resourc
 }
 
 func TestStripeSamplesRoundTrip(test *testing.T) {
-	assertCaptureSamplesRoundTrip[stripe.Config, stripe.Resource](test, stripeConnector, "../../catalog/capture/stripe/testdata")
+	resourcetest.AssertCaptureSamplesRoundTrip[stripe.Config, stripe.Resource](test, connector, "../../catalog/capture/stripe/testdata")
 }
 
 func TestStripeImportPlansNoChanges(test *testing.T) {
@@ -83,36 +79,26 @@ func TestStripeImportPlansNoChanges(test *testing.T) {
 		Advanced:    &stripe.Advanced{IncrementalWindowSize: "P1D"},
 	}
 
-	entry := newConnectorCapture[stripe.Config, stripe.Resource](test, stripeConnector, stripeLive)
+	entry := resourcetest.NewCapture[stripe.Config, stripe.Resource](test, New, connector, stripeLive)
 
-	var state tftypes.Value = entry.importState(test, "acmeCo/payments/source-stripe-native", false)
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/payments/source-stripe-native", false)
 
-	entry.assertPlansNoChanges(test, "acmeCo/payments", stripeSpec(config), state)
+	entry.AssertPlansNoChanges(test, "acmeCo/payments", stripeSpec(config), state)
 
-	entry.assertAppliesWithoutPublishing(test, "acmeCo/payments", stripeSpec(config,
+	entry.AssertAppliesWithoutPublishing(test, "acmeCo/payments", stripeSpec(config,
 		capture.Binding[stripe.Resource]{Resource: stripe.Resource{Resource: native.Resource{Name: "Charges", Interval: "PT5M"}}, Target: "acmeCo/stripe/Charges"},
 		capture.Binding[stripe.Resource]{Resource: stripe.Resource{Resource: native.Resource{Name: "Accounts", Interval: "PT5M"}, Schedule: "0 0 * * *"}, Target: "acmeCo/stripe/Accounts"},
 	), state)
 }
 
 func TestStripeSecretsAreWriteOnly(test *testing.T) {
-	codec, err := newCodec[captureDocument[stripe.Config, stripe.Resource]](stripeConnector, captureType[stripe.Resource]())
+	entry := resourcetest.NewCapture[stripe.Config, stripe.Resource](test, New, connector, "")
 
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	config, err := codec.Value("payments", stripeSpec(stripe.Config{
+	entry.AssertWriteOnly(test, "payments", stripeSpec(stripe.Config{
 		Credentials: stripe.Credentials{Title: native.CredentialsTitlePrivateApp, AccessToken: "<api-key>"},
-	}))
+	}), resourcetest.ConfigPath("credentials", "access_token"))
 
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	assertWriteOnly(test, codec.secrets, config, configAttributePath("credentials", "access_token"))
-
-	if path := configAttributePath("credentials", "credentials_title"); codec.secrets.attribute(path) {
+	if path := resourcetest.ConfigPath("credentials", "credentials_title"); entry.WriteOnly(path) {
 		test.Errorf("%s is a secret, want it readable in state", path)
 	}
 }

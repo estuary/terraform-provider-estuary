@@ -1,4 +1,4 @@
-package builder
+package sourcemongodb
 
 import (
 	"reflect"
@@ -8,15 +8,11 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/mongodb"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/builder"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/resourcetest"
 	"github.com/estuary/terraform-provider-estuary/internal/utils"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
-
-var documentDBConnector Connector = Connector{
-	TypeName:      "source_amazon_documentdb",
-	Image:         mongodb.ImageAmazonDocumentDB,
-	ConnectorName: mongodb.ConnectorNameAmazonDocumentDB,
-}
 
 // documentDBLive is an Amazon DocumentDB capture as the dashboard publishes it: a sealed password, explicit
 // defaults, and batch bindings with their resource paths.
@@ -98,8 +94,8 @@ const documentDBTunnelLive string = `
 	expectPubId: "11:22:33:44:55:66:77:88"
 `
 
-func documentDBSpec(discovers bool, config mongodb.Config, bindings ...capture.Binding[mongodb.Resource]) CaptureSpec[mongodb.Config, mongodb.Resource] {
-	var spec CaptureSpec[mongodb.Config, mongodb.Resource] = CaptureSpec[mongodb.Config, mongodb.Resource]{
+func documentDBSpec(discovers bool, config mongodb.Config, bindings ...capture.Binding[mongodb.Resource]) builder.CaptureSpec[mongodb.Config, mongodb.Resource] {
+	var spec builder.CaptureSpec[mongodb.Config, mongodb.Resource] = builder.CaptureSpec[mongodb.Config, mongodb.Resource]{
 		Endpoint: endpoint.ConnectorSpec[mongodb.Config]{Connector: endpoint.Connector[mongodb.Config]{Image: mongodb.ImageAmazonDocumentDB, Config: config}},
 		Bindings: bindings,
 	}
@@ -112,7 +108,7 @@ func documentDBSpec(discovers bool, config mongodb.Config, bindings ...capture.B
 }
 
 func TestDocumentDBSamplesRoundTrip(test *testing.T) {
-	assertCaptureSamplesRoundTrip[mongodb.Config, mongodb.Resource](test, documentDBConnector, "../../catalog/capture/mongodb/testdata")
+	resourcetest.AssertCaptureSamplesRoundTrip[mongodb.Config, mongodb.Resource](test, documentDB, "../../catalog/capture/mongodb/testdata")
 }
 
 // The MongoDB spec requires password, so the configuration of an imported capture sets it: the first plan after the
@@ -127,15 +123,15 @@ func TestDocumentDBImportPlansOnlyItsPassword(test *testing.T) {
 		PollSchedule: "6h",
 	}
 
-	entry := newConnectorCapture[mongodb.Config, mongodb.Resource](test, documentDBConnector, documentDBLive)
+	entry := resourcetest.NewCapture[mongodb.Config, mongodb.Resource](test, NewDocumentDB, documentDB, documentDBLive)
 
-	var state tftypes.Value = entry.importState(test, "acmeCo/shop/source-amazon-documentdb", false)
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/shop/source-amazon-documentdb", false)
 
-	entry.assertPlansOnlySecretHashes(test, "acmeCo/shop", documentDBSpec(true, config), state, configAttributePath("password"))
+	entry.AssertPlansOnlySecretHashes(test, "acmeCo/shop", documentDBSpec(true, config), state, resourcetest.ConfigPath("password"))
 
-	var live []any = catalog.Bindings(entry.backend.live)
+	var live []any = catalog.Bindings(entry.Backend.Live)
 
-	published, _ := entry.apply(test, "acmeCo/shop", documentDBSpec(true, config,
+	published, _ := entry.Apply(test, "acmeCo/shop", documentDBSpec(true, config,
 		capture.Binding[mongodb.Resource]{
 			Resource: mongodb.Resource{Database: "shop", Collection: "orders", CaptureMode: mongodb.CaptureModeBatchIncremental, CursorField: "updatedAt", PollSchedule: "15m"},
 			Target:   "acmeCo/shop/orders",
@@ -177,16 +173,16 @@ func TestDocumentDBImportKeepsTheHostKeysOfItsTunnel(test *testing.T) {
 		}},
 	}
 
-	entry := newConnectorCapture[mongodb.Config, mongodb.Resource](test, documentDBConnector, documentDBTunnelLive)
+	entry := resourcetest.NewCapture[mongodb.Config, mongodb.Resource](test, NewDocumentDB, documentDB, documentDBTunnelLive)
 
-	var state tftypes.Value = entry.importState(test, "acmeCo/shop/source-amazon-documentdb", false)
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/shop/source-amazon-documentdb", false)
 
-	entry.assertPlansOnlySecretHashes(test, "acmeCo/shop", documentDBSpec(false, config), state,
-		configAttributePath("password"),
-		configAttributePath("network_tunnel", "ssh_forwarding", "private_key"),
+	entry.AssertPlansOnlySecretHashes(test, "acmeCo/shop", documentDBSpec(false, config), state,
+		resourcetest.ConfigPath("password"),
+		resourcetest.ConfigPath("network_tunnel", "ssh_forwarding", "private_key"),
 	)
 
-	published, _ := entry.apply(test, "acmeCo/shop", documentDBSpec(false, config), state)
+	published, _ := entry.Apply(test, "acmeCo/shop", documentDBSpec(false, config), state)
 
 	var want map[string]any = map[string]any{
 		"sshEndpoint": "ssh://ec2-user@bastion.example.com:22",

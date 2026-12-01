@@ -132,6 +132,12 @@ func NewCapture[C, R any](connector Connector) func() resource.Resource {
 	return newResource[captureDocument[C, R], CaptureSpec[C, R]](connector, captureType[R]())
 }
 
+// NewCaptureCodec returns the codec of a capture connector, converting its specs to and from the Terraform values of
+// its resource. The tests of the resource packages build their configurations with it.
+func NewCaptureCodec[C, R any](connector Connector) (*Codec[captureDocument[C, R], CaptureSpec[C, R]], error) {
+	return newCodec[captureDocument[C, R]](connector, captureType[R]())
+}
+
 // NewCaptureDataSource returns the data source factory reading the live bindings of a connector capture by name.
 func NewCaptureDataSource[C, R any](connector Connector) func() datasource.DataSource {
 	return newDataSource[captureDocument[C, R], CaptureSpec[C, R]](connector, captureType[R]())

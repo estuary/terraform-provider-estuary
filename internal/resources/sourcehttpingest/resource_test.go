@@ -1,4 +1,4 @@
-package builder
+package sourcehttpingest
 
 import (
 	"testing"
@@ -7,14 +7,10 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/httpingest"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/builder"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/resourcetest"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
-
-var httpIngestConnector Connector = Connector{
-	TypeName:      "source_http_ingest",
-	Image:         httpingest.Image,
-	ConnectorName: httpingest.ConnectorName,
-}
 
 // httpIngestLive is an HTTP Ingest capture as the dashboard publishes it with an auth token: the sealed token, the
 // empty CORS list a token requires, two paths with their bindings and resource paths, and a signature check.
@@ -82,8 +78,8 @@ const httpIngestOpenLive string = `
 	expectPubId: "11:22:33:44:55:66:77:88"
 `
 
-func httpIngestSpec(config httpingest.Config, shards catalog.Shards, bindings ...capture.Binding[httpingest.Resource]) CaptureSpec[httpingest.Config, httpingest.Resource] {
-	return CaptureSpec[httpingest.Config, httpingest.Resource]{
+func httpIngestSpec(config httpingest.Config, shards catalog.Shards, bindings ...capture.Binding[httpingest.Resource]) builder.CaptureSpec[httpingest.Config, httpingest.Resource] {
+	return builder.CaptureSpec[httpingest.Config, httpingest.Resource]{
 		Endpoint: endpoint.ConnectorSpec[httpingest.Config]{Connector: endpoint.Connector[httpingest.Config]{Image: httpingest.Image, Config: config}},
 		Bindings: bindings,
 		Shards:   shards,
@@ -91,7 +87,7 @@ func httpIngestSpec(config httpingest.Config, shards catalog.Shards, bindings ..
 }
 
 func TestHTTPIngestSamplesRoundTrip(test *testing.T) {
-	assertCaptureSamplesRoundTrip[httpingest.Config, httpingest.Resource](test, httpIngestConnector, "../../catalog/capture/httpingest/testdata")
+	resourcetest.AssertCaptureSamplesRoundTrip[httpingest.Config, httpingest.Resource](test, connector, "../../catalog/capture/httpingest/testdata")
 }
 
 func TestHTTPIngestImportPlansNoChanges(test *testing.T) {
@@ -102,13 +98,13 @@ func TestHTTPIngestImportPlansNoChanges(test *testing.T) {
 	}
 	var disabled catalog.Shards = catalog.Shards{"disable": true}
 
-	entry := newConnectorCapture[httpingest.Config, httpingest.Resource](test, httpIngestConnector, httpIngestLive)
+	entry := resourcetest.NewCapture[httpingest.Config, httpingest.Resource](test, New, connector, httpIngestLive)
 
-	var state tftypes.Value = entry.importState(test, "acmeCo/webhooks/source-http-ingest", false)
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/webhooks/source-http-ingest", false)
 
-	entry.assertPlansNoChanges(test, "acmeCo/webhooks", httpIngestSpec(config, disabled), state)
+	entry.AssertPlansNoChanges(test, "acmeCo/webhooks", httpIngestSpec(config, disabled), state)
 
-	entry.assertAppliesWithoutPublishing(test, "acmeCo/webhooks", httpIngestSpec(config, disabled,
+	entry.AssertAppliesWithoutPublishing(test, "acmeCo/webhooks", httpIngestSpec(config, disabled,
 		capture.Binding[httpingest.Resource]{Resource: httpingest.Resource{Stream: "/orders", Path: "/orders"}, Target: "acmeCo/webhooks/orders"},
 		capture.Binding[httpingest.Resource]{
 			Resource: httpingest.Resource{Stream: "/vendors/{vendorId}/products", Path: "/vendors/{vendorId}/products", IDFromHeader: "X-Request-Id"},
@@ -118,36 +114,26 @@ func TestHTTPIngestImportPlansNoChanges(test *testing.T) {
 
 	var openConfig httpingest.Config = httpingest.Config{Paths: &[]string{}}
 
-	open := newConnectorCapture[httpingest.Config, httpingest.Resource](test, httpIngestConnector, httpIngestOpenLive)
+	open := resourcetest.NewCapture[httpingest.Config, httpingest.Resource](test, New, connector, httpIngestOpenLive)
 
-	state = open.importState(test, "acmeCo/webhooks/source-http-ingest", false)
+	state = open.ImportState(test, "acmeCo/webhooks/source-http-ingest", false)
 
-	open.assertPlansNoChanges(test, "acmeCo/webhooks", httpIngestSpec(openConfig, nil), state)
+	open.AssertPlansNoChanges(test, "acmeCo/webhooks", httpIngestSpec(openConfig, nil), state)
 
-	open.assertAppliesWithoutPublishing(test, "acmeCo/webhooks", httpIngestSpec(openConfig, nil,
+	open.AssertAppliesWithoutPublishing(test, "acmeCo/webhooks", httpIngestSpec(openConfig, nil,
 		capture.Binding[httpingest.Resource]{Resource: httpingest.Resource{Stream: "events", Path: "/events"}, Target: "acmeCo/webhooks/events"},
 	), state)
 }
 
 func TestHTTPIngestSecretsAreWriteOnly(test *testing.T) {
-	codec, err := newCodec[captureDocument[httpingest.Config, httpingest.Resource]](httpIngestConnector, captureType[httpingest.Resource]())
+	entry := resourcetest.NewCapture[httpingest.Config, httpingest.Resource](test, New, connector, "")
 
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	config, err := codec.Value("webhooks", httpIngestSpec(httpingest.Config{
+	entry.AssertWriteOnly(test, "webhooks", httpIngestSpec(httpingest.Config{
 		Paths:            &[]string{"/orders"},
 		RequireAuthToken: "<token>",
 		SignatureConfig:  &httpingest.SignatureConfig{Provider: httpingest.SignatureProviderZoom, PublicKey: "<secret-token>"},
-	}, nil))
-
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	assertWriteOnly(test, codec.secrets, config,
-		configAttributePath("require_auth_token"),
-		configAttributePath("signature_config", "public_key"),
+	}, nil),
+		resourcetest.ConfigPath("require_auth_token"),
+		resourcetest.ConfigPath("signature_config", "public_key"),
 	)
 }

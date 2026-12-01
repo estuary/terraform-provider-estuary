@@ -74,6 +74,8 @@ With `tenant = "acmeCo/"` set on the provider, this creates the capture `acmeCo/
 terraform import estuary_source_google_play.apps acmeCo/apps/source-google-play
 ```
 
+Set `name` with the tenant in the configuration, such as `acmeCo/apps`, as the import stores it. Without the tenant, the first plan shows a change to `name`. Applying it only rewrites `name` in state and publishes nothing.
+
 Secrets and bindings aren't imported, see [Existing Pipelines](../../../docs/guides/existing-pipelines.md). A configuration that matches the live endpoint and leaves `service_account` out plans no changes, and applies keep the key Estuary holds. Once the configuration sets `service_account` or changes `config`, the apply publishes the endpoint with the configured key, so set it in that change.
 
 ## Attributes

@@ -127,7 +127,7 @@ A capture created through the dashboard's Google login, imported with its secret
 
 ```hcl
 resource "estuary_source_google_search_console" "imported" {
-  name = "seo/imported"
+  name = "acmeCo/seo/imported"
 
   config = {
     site_urls  = ["sc-domain:acme.example"]
@@ -150,6 +150,8 @@ resource "estuary_source_google_search_console" "imported" {
 ```bash
 terraform import estuary_source_google_search_console.imported acmeCo/seo/imported/source-google-search-console
 ```
+
+Set `name` with the tenant in the configuration, such as `acmeCo/seo/imported`, as the import stores it. Without the tenant, the first plan shows a change to `name`. Applying it only rewrites `name` in state and publishes nothing.
 
 Secrets and bindings aren't imported, see [Existing Pipelines](../../../docs/guides/existing-pipelines.md). A configuration that matches the live endpoint and sets none of its secrets plans no changes, and applies keep the secrets Estuary holds.
 

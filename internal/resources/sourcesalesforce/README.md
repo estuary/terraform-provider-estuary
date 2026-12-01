@@ -135,7 +135,7 @@ A capture created through the dashboard's Salesforce login, imported with its se
 
 ```hcl
 resource "estuary_source_salesforce" "imported" {
-  name = "crm/imported"
+  name = "acmeCo/crm/imported"
 
   config = {
     credentials = {
@@ -156,6 +156,8 @@ resource "estuary_source_salesforce" "imported" {
 ```bash
 terraform import estuary_source_salesforce.imported acmeCo/crm/imported/source-salesforce-native
 ```
+
+Set `name` with the tenant in the configuration, such as `acmeCo/crm/imported`, as the import stores it. Without the tenant, the first plan shows a change to `name`. Applying it only rewrites `name` in state and publishes nothing.
 
 Secrets and bindings aren't imported, see [Existing Pipelines](../../../docs/guides/existing-pipelines.md). A configuration that matches the live endpoint and sets none of its secrets plans no changes, and applies keep the secrets Estuary holds.
 

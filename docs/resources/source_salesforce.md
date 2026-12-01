@@ -112,7 +112,7 @@ resource "estuary_source_salesforce" "sandbox" {
 
 # A capture created through the dashboard login, imported with its secrets left out.
 resource "estuary_source_salesforce" "imported" {
-  name = "crm/imported"
+  name = "acmeCo/crm/imported"
 
   config = {
     credentials = {

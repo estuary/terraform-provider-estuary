@@ -77,7 +77,7 @@ A capture created through the dashboard's Zendesk login, imported with its secre
 
 ```hcl
 resource "estuary_source_zendesk_support" "imported" {
-  name = "support/imported"
+  name = "acmeCo/support/imported"
 
   config = {
     subdomain = "acme"
@@ -99,6 +99,8 @@ resource "estuary_source_zendesk_support" "imported" {
 ```bash
 terraform import estuary_source_zendesk_support.imported acmeCo/support/imported/source-zendesk-support-native
 ```
+
+Set `name` with the tenant in the configuration, such as `acmeCo/support/imported`, as the import stores it. Without the tenant, the first plan shows a change to `name`. Applying it only rewrites `name` in state and publishes nothing.
 
 Secrets and bindings aren't imported, see [Existing Pipelines](../../../docs/guides/existing-pipelines.md). A configuration that matches the live endpoint and sets none of its secrets plans no changes, and applies keep the secrets Estuary holds.
 

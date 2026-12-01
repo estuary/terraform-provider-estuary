@@ -325,6 +325,8 @@ With `tenant = "acmeCo/"` set on the provider, this creates the capture `acmeCo/
 terraform import estuary_source_amazon_documentdb.shop acmeCo/documentdb/source-amazon-documentdb
 ```
 
+Set `name` with the tenant in the configuration, such as `acmeCo/documentdb`, as the import stores it. Without the tenant, the first plan shows a change to `name`. Applying it only rewrites `name` in state and publishes nothing.
+
 Secrets and bindings aren't imported, see [Existing Pipelines](../../../docs/guides/existing-pipelines.md). `password` is required, so the first plan after the import shows `password_hash`, and `private_key_hash` behind an SSH tunnel. The apply then publishes the endpoint with the configured secrets and leaves the bindings as they are.
 
 ## Data Source

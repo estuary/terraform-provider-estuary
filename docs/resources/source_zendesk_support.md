@@ -58,7 +58,7 @@ resource "estuary_source_zendesk_support" "support" {
 
 # A capture created through the dashboard login, imported with its secrets left out.
 resource "estuary_source_zendesk_support" "imported" {
-  name = "support/imported"
+  name = "acmeCo/support/imported"
 
   config = {
     subdomain = "acme"

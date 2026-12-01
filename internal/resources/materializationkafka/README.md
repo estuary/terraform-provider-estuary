@@ -126,6 +126,8 @@ resource "estuary_materialization_kafka" "stream" {
 terraform import estuary_materialization_kafka.events acmeCo/events/materialize-kafka
 ```
 
+Set `name` with the tenant in the configuration, such as `acmeCo/events`, as the import stores it. Without the tenant, the first plan shows a change to `name`. Applying it only rewrites `name` in state and publishes nothing.
+
 Secrets and bindings aren't imported, see [Existing Pipelines](../../../docs/guides/existing-pipelines.md). A configuration that matches the live endpoint and sets none of its secrets plans no changes, and applies keep the secrets Estuary holds. Once the configuration sets a secret or changes `config`, the apply publishes the endpoint with the secrets the configuration sets and no others, so set all of them in that change.
 
 `config.schema_registry` requires its `password`, so a materialization of Avro messages always takes that second path: the first plan after its import shows the two `password_hash` attributes, and the apply publishes the endpoint with the configured passwords and leaves the bindings as they are.

@@ -23,7 +23,7 @@ type Advanced struct {
 type Config struct {
 	sqlbatch.Connection `yaml:",inline"`
 	Database            string                  `yaml:"database" description:"Database to capture from. The connector's own default is 'dev'."`
-	NetworkTunnel       *sqlbatch.NetworkTunnel `yaml:"networkTunnel,omitempty" description:"Connects through an SSH server acting as a bastion host."`
+	NetworkTunnel       *endpoint.NetworkTunnel `yaml:"networkTunnel,omitempty" description:"Connects through an SSH server acting as a bastion host."`
 	Advanced            *Advanced               `yaml:"advanced,omitempty" description:"Options for advanced users, rarely needed."`
 }
 

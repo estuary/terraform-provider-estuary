@@ -257,6 +257,8 @@ Backfill control of the whole capture, as the dashboard's **Backfill** button an
 | `ssh_forwarding.ssh_endpoint` | String | Yes | Endpoint of the SSH server, in the form `ssh://user@hostname[:port]`. The plan rejects a password in it, such as `user:password@`, as state and logs would hold it in plain text: authenticate with `private_key`. A password found in the live value shows as `***`. |
 | `ssh_forwarding.private_key` | String | Yes | Private key used to connect to the SSH server. Write-only, see the note above. |
 | `ssh_forwarding.private_key_hash` | String | Read-only | Salted hash of `private_key`, used to detect when it changes. |
+| `ssh_forwarding.known_hosts` | String | No | Host keys of the SSH server the connector verifies it against, in OpenSSH `known_hosts` format, one per line, as `ssh-keyscan` prints them (e.g., `[bastion.example.com]:2222 ssh-ed25519 AAAA...`). |
+| `ssh_forwarding.skip_host_key_verification` | Bool | No | Connects without verifying the host key of the SSH server. The dashboard hides it: prefer `known_hosts`. |
 
 ### `config.advanced`
 

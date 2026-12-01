@@ -175,7 +175,7 @@ Read-Only:
 
 Optional:
 
-- `ssh_forwarding` (Attributes) SSH server tunneling the connection to the database. (see [below for nested schema](#nestedatt--config--network_tunnel--ssh_forwarding))
+- `ssh_forwarding` (Attributes) SSH server tunneling the connection to the endpoint. (see [below for nested schema](#nestedatt--config--network_tunnel--ssh_forwarding))
 
 <a id="nestedatt--config--network_tunnel--ssh_forwarding"></a>
 ### Nested Schema for `config.network_tunnel.ssh_forwarding`

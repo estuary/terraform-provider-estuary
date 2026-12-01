@@ -93,7 +93,7 @@
             "type": "string"
           },
           "sslmode": {
-            "description": "Overrides SSL connection behavior by setting the 'sslmode' parameter.",
+            "description": "Overrides SSL connection behavior by setting the 'sslmode' parameter. 'verify-ca' and 'verify-full' trust public certificate authorities and the CAs of Amazon RDS and Google Cloud SQL (shared CA).",
             "enum": [
               "disable",
               "allow",
@@ -285,6 +285,102 @@
             "title": "Include Schemas",
             "type": "array"
           },
+          "rules": {
+            "description": "Rules run in order on tables that pass the existing discovery filters. Use them to include or exclude tables or to set their destination collections. Tables that share a collection must have the same structure and primary key.",
+            "items": {
+              "default": {
+                "action": "include"
+              },
+              "discriminator": {
+                "propertyName": "action"
+              },
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "const": "include",
+                      "default": "include",
+                      "nonsensitive": true,
+                      "order": 0,
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "description": "Glob matching a table name or a schema-qualified table name.",
+                      "minLength": 1,
+                      "nonsensitive": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "pattern"
+                  ],
+                  "title": "Include",
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "const": "exclude",
+                      "default": "exclude",
+                      "nonsensitive": true,
+                      "order": 0,
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "description": "Glob matching a table name or a schema-qualified table name.",
+                      "minLength": 1,
+                      "nonsensitive": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "pattern"
+                  ],
+                  "title": "Exclude",
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "const": "map",
+                      "default": "map",
+                      "nonsensitive": true,
+                      "order": 0,
+                      "type": "string"
+                    },
+                    "collection": {
+                      "description": "Destination collection name. Use {schema} and {table} to substitute source names.",
+                      "minLength": 1,
+                      "nonsensitive": true,
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "description": "Glob matching a table name or a schema-qualified table name.",
+                      "minLength": 1,
+                      "nonsensitive": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "pattern",
+                    "collection"
+                  ],
+                  "title": "Map to Collection",
+                  "type": "object"
+                }
+              ],
+              "title": "Discovery Rule",
+              "type": "object"
+            },
+            "title": "Discovery Rules",
+            "type": "array"
+          },
           "table_patterns": {
             "description": "If specified only tables matching at least one of these glob patterns will be discovered. A pattern containing a '.' matches against the qualified 'schema.table' name. A pattern without a '.' matches the unqualified table name in any schema. Use '*' or '?' as wildcards.",
             "items": {
@@ -312,12 +408,25 @@
           "sshForwarding": {
             "additionalProperties": false,
             "properties": {
+              "knownHosts": {
+                "description": "Host keys of the SSH server in OpenSSH known_hosts format, one per line: the output of `ssh-keyscan -p 2222 bastion.example.com`, for example `[bastion.example.com]:2222 ssh-ed25519 AAAA...`.",
+                "multiline": true,
+                "title": "SSH Known Hosts",
+                "type": "string"
+              },
               "privateKey": {
                 "description": "Private key to connect to the remote SSH server.",
                 "multiline": true,
                 "secret": true,
                 "title": "SSH Private Key",
                 "type": "string"
+              },
+              "skipHostKeyVerification": {
+                "description": "Connect without verifying the SSH server's host key.",
+                "nonsensitive": true,
+                "title": "Skip Host Key Verification",
+                "type": "boolean",
+                "x-hidden-field": true
               },
               "sshEndpoint": {
                 "description": "Endpoint of the remote SSH server that supports tunneling (in the form of ssh://user@hostname[:port])",

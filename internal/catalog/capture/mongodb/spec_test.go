@@ -6,16 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/sqlbatch"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/spectest"
 )
-
-// documentDBConfig is Config as the Amazon DocumentDB schema snapshot declares it. Its SSH tunnel has the two host key
-// settings of the batch SQL captures' tunnel, knownHosts and skipHostKeyVerification, which the spec doesn't map.
-type documentDBConfig struct {
-	Config        `yaml:",inline"`
-	NetworkTunnel *sqlbatch.NetworkTunnel `yaml:"networkTunnel,omitempty"`
-}
 
 func TestSpec(test *testing.T) {
 	spectest.RunCaptureSuite[Spec](test, spectest.Connector{Image: Image, Name: ConnectorName}, spectest.Connector{Image: ImageAmazonDocumentDB, Name: ConnectorNameAmazonDocumentDB})
@@ -29,7 +21,7 @@ func TestSchemaConformance(test *testing.T) {
 func TestDocumentDBSchemaConformance(test *testing.T) {
 	test.Chdir(filepath.Join("testdata", "documentdb"))
 
-	spectest.AssertConformsToSchema[documentDBConfig, Resource](test)
+	spectest.AssertConformsToSchema[Config, Resource](test)
 }
 
 func TestEnumTagsMatchLists(test *testing.T) {

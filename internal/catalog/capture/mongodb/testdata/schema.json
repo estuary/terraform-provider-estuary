@@ -67,12 +67,25 @@
           "sshForwarding": {
             "additionalProperties": false,
             "properties": {
+              "knownHosts": {
+                "description": "Host keys of the SSH server in OpenSSH known_hosts format, one per line: the output of `ssh-keyscan -p 2222 bastion.example.com`, for example `[bastion.example.com]:2222 ssh-ed25519 AAAA...`.",
+                "multiline": true,
+                "title": "SSH Known Hosts",
+                "type": "string"
+              },
               "privateKey": {
                 "description": "Private key to connect to the remote SSH server.",
                 "multiline": true,
                 "secret": true,
                 "title": "SSH Private Key",
                 "type": "string"
+              },
+              "skipHostKeyVerification": {
+                "description": "Connect without verifying the SSH server's host key.",
+                "nonsensitive": true,
+                "title": "Skip Host Key Verification",
+                "type": "boolean",
+                "x-hidden-field": true
               },
               "sshEndpoint": {
                 "description": "Endpoint of the remote SSH server that supports tunneling (in the form of ssh://user@hostname[:port])",
@@ -103,7 +116,7 @@
         "description": "When and how often to poll batch collections. Accepts a Go duration string like '5m' or '6h' for frequency-based polling or a string like 'daily at 12:34Z' to poll at a specific time (specified in UTC) every day. Defaults to '24h' if unset.",
         "nonsensitive": true,
         "order": 5,
-        "pattern": "^([-+]?([0-9]+([.][0-9]+)?(h|m|s|ms))+|daily at [0-9][0-9]?:[0-9]{2}Z)$",
+        "pattern": "^([+]?([0-9]+([.][0-9]+)?(h|m|s|ms))+|daily at [0-9][0-9]?:[0-9]{2}Z)$",
         "title": "Default Batch Collection Polling Schedule",
         "type": "string"
       },
@@ -156,7 +169,7 @@
         "description": "When and how often to poll batch collections (overrides the connector default setting). Accepts a Go duration string like '5m' or '6h' for frequency-based polling or a string like 'daily at 12:34Z' to poll at a specific time (specified in UTC) every day. Defaults to '24h' if unset.",
         "nonsensitive": true,
         "order": 4,
-        "pattern": "^([-+]?([0-9]+([.][0-9]+)?(h|m|s|ms))+|daily at [0-9][0-9]?:[0-9]{2}Z)$",
+        "pattern": "^([+]?([0-9]+([.][0-9]+)?(h|m|s|ms))+|daily at [0-9][0-9]?:[0-9]{2}Z)$",
         "title": "Polling Schedule",
         "type": "string"
       }

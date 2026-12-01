@@ -1,8 +1,6 @@
-// Package sqlbatch holds the blocks the batch SQL captures share: their connection, SSH tunnel, common advanced
-// options and binding resource. These connectors poll queries, unlike the change data captures of sqlcapture.
+// Package sqlbatch holds the blocks the batch SQL captures share: their connection, common advanced options and
+// binding resource. These connectors poll queries, unlike the change data captures of sqlcapture.
 package sqlbatch
-
-import "github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
 
 // Connection is the database server and the user the connector queries it as. Password is optional so that an import
 // can leave it out and keep the sealed one.
@@ -10,18 +8,6 @@ type Connection struct {
 	Address  string `yaml:"address" credentials:"forbidden" description:"Host of the database server, as host or host:port (e.g., 'db.example.com:3306'). The plan rejects credentials in it, such as user:password@ or a password option, as state and logs would hold them in plain text: set them in user and password. Credentials found in the live value show as ***."`
 	User     string `yaml:"user" description:"Database user to connect as. The connector's own default is 'flow_capture'."`
 	Password string `yaml:"password,omitempty" description:"Password of the database user. The connector requires it; an imported capture can leave it out to keep the password Estuary holds. Write-only."`
-}
-
-// SSHForwarding is the shared SSH tunnel endpoint, plus the host key settings of the batch connectors' schema.
-type SSHForwarding struct {
-	endpoint.SSHForwarding  `yaml:",inline"`
-	KnownHosts              string `yaml:"knownHosts,omitempty" description:"Host keys of the SSH server the connector verifies it against, in OpenSSH known_hosts format, one per line, as ssh-keyscan prints them (e.g., '[bastion.example.com]:2222 ssh-ed25519 AAAA...')."`
-	SkipHostKeyVerification bool   `yaml:"skipHostKeyVerification,omitempty" description:"Connects without verifying the host key of the SSH server. The dashboard hides it: prefer known_hosts."`
-}
-
-// NetworkTunnel connects to the database through an SSH server acting as a bastion host.
-type NetworkTunnel struct {
-	SSHForwarding *SSHForwarding `yaml:"sshForwarding,omitempty" description:"SSH server tunneling the connection to the database."`
 }
 
 // Advanced holds the advanced endpoint options every batch SQL capture has, inlined in each connector's own.

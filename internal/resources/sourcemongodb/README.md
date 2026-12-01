@@ -209,6 +209,8 @@ Backfill control of the whole capture, as the dashboard's **Backfill** button an
 | `ssh_forwarding.ssh_endpoint` | String | Yes | Endpoint of the SSH server, in the form `ssh://user@hostname[:port]`. The plan rejects a password in it, such as `user:password@`, as state and logs would hold it in plain text: authenticate with `private_key`. A password found in the live value shows as `***`. |
 | `ssh_forwarding.private_key` | String | Yes | Private key used to connect to the SSH server. Write-only, see the note above. |
 | `ssh_forwarding.private_key_hash` | String | Read-only | Salted hash of `private_key`, used to detect when it changes. |
+| `ssh_forwarding.known_hosts` | String | No | Host keys of the SSH server the connector verifies it against, in OpenSSH `known_hosts` format, one per line, as `ssh-keyscan` prints them (e.g., `[bastion.example.com]:2222 ssh-ed25519 AAAA...`). |
+| `ssh_forwarding.skip_host_key_verification` | Bool | No | Connects without verifying the host key of the SSH server. The dashboard hides it: prefer `known_hosts`. |
 
 ### `config.advanced`
 
@@ -324,17 +326,6 @@ terraform import estuary_source_amazon_documentdb.shop acmeCo/documentdb/source-
 ```
 
 Secrets and bindings aren't imported, see [Existing Pipelines](../../../docs/guides/existing-pipelines.md). `password` is required, so the first plan after the import shows `password_hash`, and `private_key_hash` behind an SSH tunnel. The apply then publishes the endpoint with the configured secrets and leaves the bindings as they are.
-
-### Differences from the connector schema
-
-The `:v3` schema of the connector has two settings under `networkTunnel.sshForwarding` that the resource doesn't have:
-
-| Setting | What it does | How the resource handles it |
-|---|---|---|
-| `knownHosts` | Host keys the connector verifies the SSH server against | Not an attribute. The import names it in a warning, and the first apply, which publishes the endpoint, removes it |
-| `skipHostKeyVerification` | Connects without verifying the SSH server's host key | Same |
-
-The MongoDB connector's schema has the same two settings, and `estuary_source_mongodb` handles them the same way.
 
 ## Data Source
 

@@ -23,7 +23,7 @@ type Advanced struct {
 // Config is the source-mysql-batch connector configuration.
 type Config struct {
 	sqlbatch.Connection `yaml:",inline"`
-	NetworkTunnel       *sqlbatch.NetworkTunnel `yaml:"networkTunnel,omitempty" description:"Connects through an SSH server acting as a bastion host."`
+	NetworkTunnel       *endpoint.NetworkTunnel `yaml:"networkTunnel,omitempty" description:"Connects through an SSH server acting as a bastion host."`
 	Advanced            *Advanced               `yaml:"advanced,omitempty" description:"Options for advanced users, rarely needed."`
 }
 

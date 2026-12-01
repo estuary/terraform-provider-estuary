@@ -162,6 +162,7 @@ internal/
 ├── provider/             # Provider configuration and resource registry
 └── resources/
     ├── builder/          # Generic resource and data source built from a spec
+    ├── resourcetest/     # Shared harness the resource packages test with
     ├── materialization*/ # Destination resources of one connector family, with its README
     └── source*/          # Source resources and data sources of one connector family, with its README
 examples/                 # HCL samples rendered into the Registry docs
@@ -226,7 +227,7 @@ var resources []func() resource.Resource = []func() resource.Resource{
 }
 ```
 
-**4. Add tests and samples.** Put sample catalog specs under `testdata/`, and run the shared suite against them (see [Testing](#testing)).
+**4. Add tests and samples.** Put sample catalog specs under `testdata/`, and run the shared suite against them. Test the resource in its own package, not in `builder` (see [Testing](#testing)).
 
 **5. Document it.** Add the example, the connector `README.md` and a row in the [Connectors](#connectors) table (see [Documentation](#documentation)).
 
@@ -239,6 +240,20 @@ func TestSpec(test *testing.T) {
 	spectest.RunMaterializationSuite[Spec](test, spectest.Connector{Image: Image, Name: ConnectorName})
 }
 ```
+
+A resource's own tests live in its package, as `resource_test.go`. The `resourcetest` package drives the resource as Terraform does, over an in-memory backend holding a live spec: it imports, plans and applies, and checks which attributes are write-only.
+
+```go
+func TestStripeImportPlansNoChanges(test *testing.T) {
+	entry := resourcetest.NewCapture[stripe.Config, stripe.Resource](test, New, connector, live)
+
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/payments/source-stripe-native", false)
+
+	entry.AssertPlansNoChanges(test, "acmeCo/payments", spec, state)
+}
+```
+
+Keep connector tests out of `builder`, whose own tests cover the builder itself.
 
 Run the checks before pushing:
 

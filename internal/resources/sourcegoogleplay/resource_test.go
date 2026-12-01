@@ -1,4 +1,4 @@
-package builder
+package sourcegoogleplay
 
 import (
 	"testing"
@@ -6,14 +6,10 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/googleplay"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/builder"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/resourcetest"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
-
-var googlePlayConnector Connector = Connector{
-	TypeName:      "source_google_play",
-	Image:         googleplay.Image,
-	ConnectorName: googleplay.ConnectorName,
-}
 
 // googlePlayLive is a Google Play capture as the dashboard publishes it: a sealed service account key and discovered
 // bindings with their resource paths.
@@ -59,8 +55,8 @@ const googlePlayLive string = `
 	expectPubId: "11:22:33:44:55:66:77:88"
 `
 
-func googlePlaySpec(config googleplay.Config, bindings ...capture.Binding[googleplay.Resource]) CaptureSpec[googleplay.Config, googleplay.Resource] {
-	return CaptureSpec[googleplay.Config, googleplay.Resource]{
+func googlePlaySpec(config googleplay.Config, bindings ...capture.Binding[googleplay.Resource]) builder.CaptureSpec[googleplay.Config, googleplay.Resource] {
+	return builder.CaptureSpec[googleplay.Config, googleplay.Resource]{
 		AutoDiscover: &capture.AutoDiscover{AddNewBindings: true, EvolveIncompatibleCollections: true},
 		Endpoint:     endpoint.ConnectorSpec[googleplay.Config]{Connector: endpoint.Connector[googleplay.Config]{Image: googleplay.Image, Config: config}},
 		Bindings:     bindings,
@@ -68,7 +64,7 @@ func googlePlaySpec(config googleplay.Config, bindings ...capture.Binding[google
 }
 
 func TestGooglePlaySamplesRoundTrip(test *testing.T) {
-	assertCaptureSamplesRoundTrip[googleplay.Config, googleplay.Resource](test, googlePlayConnector, "../../catalog/capture/googleplay/testdata")
+	resourcetest.AssertCaptureSamplesRoundTrip[googleplay.Config, googleplay.Resource](test, connector, "../../catalog/capture/googleplay/testdata")
 }
 
 func TestGooglePlayImportPlansNoChanges(test *testing.T) {
@@ -78,37 +74,27 @@ func TestGooglePlayImportPlansNoChanges(test *testing.T) {
 		Credentials: googleplay.Credentials{Title: googleplay.CredentialsTitleServiceAccount},
 	}
 
-	entry := newConnectorCapture[googleplay.Config, googleplay.Resource](test, googlePlayConnector, googlePlayLive)
+	entry := resourcetest.NewCapture[googleplay.Config, googleplay.Resource](test, New, connector, googlePlayLive)
 
-	var state tftypes.Value = entry.importState(test, "acmeCo/apps/source-google-play", false)
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/apps/source-google-play", false)
 
-	entry.assertPlansNoChanges(test, "acmeCo/apps", googlePlaySpec(config), state)
+	entry.AssertPlansNoChanges(test, "acmeCo/apps", googlePlaySpec(config), state)
 
-	entry.assertAppliesWithoutPublishing(test, "acmeCo/apps", googlePlaySpec(config,
+	entry.AssertAppliesWithoutPublishing(test, "acmeCo/apps", googlePlaySpec(config,
 		capture.Binding[googleplay.Resource]{Resource: googleplay.Resource{Name: "installs", Interval: "PT1H"}, Target: "acmeCo/google-play/installs"},
 		capture.Binding[googleplay.Resource]{Resource: googleplay.Resource{Name: "reviews", Interval: "PT1H"}, Target: "acmeCo/google-play/reviews"},
 	), state)
 }
 
 func TestGooglePlaySecretsAreWriteOnly(test *testing.T) {
-	codec, err := newCodec[captureDocument[googleplay.Config, googleplay.Resource]](googlePlayConnector, captureType[googleplay.Resource]())
+	entry := resourcetest.NewCapture[googleplay.Config, googleplay.Resource](test, New, connector, "")
 
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	config, err := codec.Value("apps", googlePlaySpec(googleplay.Config{
+	entry.AssertWriteOnly(test, "apps", googlePlaySpec(googleplay.Config{
 		Bucket:      "pubsite_prod_1234567890123456789",
 		Credentials: googleplay.Credentials{Title: googleplay.CredentialsTitleServiceAccount, ServiceAccount: `{"type": "service_account"}`},
-	}))
+	}), resourcetest.ConfigPath("credentials", "service_account"))
 
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	assertWriteOnly(test, codec.secrets, config, configAttributePath("credentials", "service_account"))
-
-	if path := configAttributePath("credentials", "credentials_title"); codec.secrets.attribute(path) {
+	if path := resourcetest.ConfigPath("credentials", "credentials_title"); entry.WriteOnly(path) {
 		test.Errorf("%s is a secret, want it readable in state", path)
 	}
 }

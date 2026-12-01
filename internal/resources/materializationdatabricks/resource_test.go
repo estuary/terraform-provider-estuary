@@ -1,4 +1,4 @@
-package builder
+package materializationdatabricks
 
 import (
 	"testing"
@@ -6,14 +6,10 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/materialization"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/materialization/databricks"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/builder"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/resourcetest"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
-
-var databricksConnector Connector = Connector{
-	TypeName:      "materialization_databricks",
-	Image:         databricks.Image,
-	ConnectorName: databricks.ConnectorName,
-}
 
 // databricksLive is a Databricks materialization as the dashboard publishes it on the default image: sealed secrets,
 // explicit endpoint defaults, the bindings of a source capture with their resource paths, and a runtime shard flag.
@@ -131,15 +127,15 @@ const databricksLiveV2UpdateDelay string = `
 			source: acmeCo/shop/orders
 `
 
-func databricksSpec(image string, config databricks.Config, bindings ...materialization.Binding[databricks.Resource]) MaterializationSpec[databricks.Config, databricks.Resource] {
-	return MaterializationSpec[databricks.Config, databricks.Resource]{
+func databricksSpec(image string, config databricks.Config, bindings ...materialization.Binding[databricks.Resource]) builder.MaterializationSpec[databricks.Config, databricks.Resource] {
+	return builder.MaterializationSpec[databricks.Config, databricks.Resource]{
 		Endpoint: endpoint.ConnectorSpec[databricks.Config]{Connector: endpoint.Connector[databricks.Config]{Image: image, Config: config}},
 		Bindings: bindings,
 	}
 }
 
 func TestDatabricksSamplesRoundTrip(test *testing.T) {
-	assertMaterializationSamplesRoundTrip[databricks.Config, databricks.Resource](test, databricksConnector, "../../catalog/materialization/databricks/testdata")
+	resourcetest.AssertMaterializationSamplesRoundTrip[databricks.Config, databricks.Resource](test, connector, "../../catalog/materialization/databricks/testdata")
 }
 
 func TestDatabricksImportPlansNoChanges(test *testing.T) {
@@ -154,16 +150,16 @@ func TestDatabricksImportPlansNoChanges(test *testing.T) {
 		Advanced:     &databricks.Advanced{},
 	}
 
-	entry := newConnectorMaterialization[databricks.Config, databricks.Resource](test, databricksConnector, databricksLive)
+	entry := resourcetest.NewMaterialization[databricks.Config, databricks.Resource](test, New, connector, databricksLive)
 
-	var state tftypes.Value = entry.importState(test, "acmeCo/warehouse/materialize-databricks", false)
-	var undeclared MaterializationSpec[databricks.Config, databricks.Resource] = databricksSpec(databricks.Image, config)
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/warehouse/materialize-databricks", false)
+	var undeclared builder.MaterializationSpec[databricks.Config, databricks.Resource] = databricksSpec(databricks.Image, config)
 
 	undeclared.Source = &materialization.Source{Capture: &sourceCapture}
 
-	entry.assertPlansNoChanges(test, "acmeCo/warehouse", undeclared, state)
+	entry.AssertPlansNoChanges(test, "acmeCo/warehouse", undeclared, state)
 
-	var declared MaterializationSpec[databricks.Config, databricks.Resource] = databricksSpec(databricks.Image, config,
+	var declared builder.MaterializationSpec[databricks.Config, databricks.Resource] = databricksSpec(databricks.Image, config,
 		materialization.Binding[databricks.Resource]{
 			Resource: databricks.Resource{Table: "orders"},
 			Source:   materialization.BindingSource{Name: "acmeCo/shop/orders"},
@@ -176,7 +172,7 @@ func TestDatabricksImportPlansNoChanges(test *testing.T) {
 
 	declared.Source = &materialization.Source{Capture: &sourceCapture}
 
-	entry.assertAppliesWithoutPublishing(test, "acmeCo/warehouse", declared, state)
+	entry.AssertAppliesWithoutPublishing(test, "acmeCo/warehouse", declared, state)
 }
 
 func TestDatabricksImportOfTheV2ImagePlansNoChanges(test *testing.T) {
@@ -191,13 +187,13 @@ func TestDatabricksImportOfTheV2ImagePlansNoChanges(test *testing.T) {
 		SyncSchedule: &materialization.SyncSchedule{SyncFrequency: "30m"},
 	}
 
-	entry := newConnectorMaterialization[databricks.Config, databricks.Resource](test, databricksConnector, databricksLiveV2)
+	entry := resourcetest.NewMaterialization[databricks.Config, databricks.Resource](test, New, connector, databricksLiveV2)
 
-	var state tftypes.Value = entry.importState(test, "acmeCo/warehouse/materialize-databricks", false)
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/warehouse/materialize-databricks", false)
 
-	entry.assertPlansNoChanges(test, "acmeCo/warehouse", databricksSpec(imageV2, config), state)
+	entry.AssertPlansNoChanges(test, "acmeCo/warehouse", databricksSpec(imageV2, config), state)
 
-	entry.assertAppliesWithoutPublishing(test, "acmeCo/warehouse", databricksSpec(imageV2, config, materialization.Binding[databricks.Resource]{
+	entry.AssertAppliesWithoutPublishing(test, "acmeCo/warehouse", databricksSpec(imageV2, config, materialization.Binding[databricks.Resource]{
 		Resource: databricks.Resource{Table: "orders"},
 		Source:   materialization.BindingSource{Name: "acmeCo/shop/orders"},
 	}), state)
@@ -208,16 +204,16 @@ func TestDatabricksImportOfTheV2ImagePlansNoChanges(test *testing.T) {
 	delayedConfig.SyncSchedule = nil
 	delayedConfig.Advanced = &databricks.Advanced{}
 
-	delayed := newConnectorMaterialization[databricks.Config, databricks.Resource](test, databricksConnector, databricksLiveV2UpdateDelay)
+	delayed := resourcetest.NewMaterialization[databricks.Config, databricks.Resource](test, New, connector, databricksLiveV2UpdateDelay)
 
-	state = delayed.importState(test, "acmeCo/warehouse/materialize-databricks", true)
+	state = delayed.ImportState(test, "acmeCo/warehouse/materialize-databricks", true)
 
-	delayed.assertPlansNoChanges(test, "acmeCo/warehouse", databricksSpec(imageV2, delayedConfig), state)
-	delayed.assertAppliesWithoutPublishing(test, "acmeCo/warehouse", databricksSpec(imageV2, delayedConfig), state)
+	delayed.AssertPlansNoChanges(test, "acmeCo/warehouse", databricksSpec(imageV2, delayedConfig), state)
+	delayed.AssertAppliesWithoutPublishing(test, "acmeCo/warehouse", databricksSpec(imageV2, delayedConfig), state)
 }
 
 func TestDatabricksSecretsAreWriteOnly(test *testing.T) {
-	var spec MaterializationSpec[databricks.Config, databricks.Resource] = databricksSpec(databricks.Image, databricks.Config{
+	var spec builder.MaterializationSpec[databricks.Config, databricks.Resource] = databricksSpec(databricks.Image, databricks.Config{
 		Address:       "dbc-abcdef12-3456.cloud.databricks.com",
 		HTTPPath:      "/sql/1.0/warehouses/abcdef1234567890",
 		CatalogName:   "main",
@@ -226,22 +222,12 @@ func TestDatabricksSecretsAreWriteOnly(test *testing.T) {
 		DBTJobTrigger: &materialization.DBTJobTrigger{JobID: "12345", AccountID: "67890", APIKey: "<dbt-api-key>"},
 	})
 
-	codec, err := newCodec[materializationDocument[databricks.Config, databricks.Resource]](databricksConnector, materializationType[databricks.Config, databricks.Resource]())
+	entry := resourcetest.NewMaterialization[databricks.Config, databricks.Resource](test, New, connector, "")
 
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	config, err := codec.Value("warehouse", spec)
-
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	assertWriteOnly(test, codec.secrets, config,
-		configAttributePath("credentials", "personal_access_token"),
-		configAttributePath("credentials", "client_id"),
-		configAttributePath("credentials", "client_secret"),
-		configAttributePath("dbt_job_trigger", "api_key"),
+	entry.AssertWriteOnly(test, "warehouse", spec,
+		resourcetest.ConfigPath("credentials", "personal_access_token"),
+		resourcetest.ConfigPath("credentials", "client_id"),
+		resourcetest.ConfigPath("credentials", "client_secret"),
+		resourcetest.ConfigPath("dbt_job_trigger", "api_key"),
 	)
 }

@@ -1,4 +1,4 @@
-package builder
+package sourcefacebookmarketing
 
 import (
 	"testing"
@@ -7,14 +7,10 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/facebookmarketing"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/native"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/builder"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/resourcetest"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
-
-var facebookMarketingConnector Connector = Connector{
-	TypeName:      "source_facebook_marketing",
-	Image:         facebookmarketing.Image,
-	ConnectorName: facebookmarketing.ConnectorName,
-}
 
 // facebookMarketingLive is a Facebook Marketing capture created through the dashboard login: the sealed credentials
 // of Estuary's Meta app, explicit defaults, a custom insight with its null action breakdowns, and discovered bindings
@@ -75,8 +71,8 @@ const facebookMarketingLive string = `
 	expectPubId: "11:22:33:44:55:66:77:88"
 `
 
-func facebookMarketingSpec(config facebookmarketing.Config, bindings ...capture.Binding[facebookmarketing.Resource]) CaptureSpec[facebookmarketing.Config, facebookmarketing.Resource] {
-	return CaptureSpec[facebookmarketing.Config, facebookmarketing.Resource]{
+func facebookMarketingSpec(config facebookmarketing.Config, bindings ...capture.Binding[facebookmarketing.Resource]) builder.CaptureSpec[facebookmarketing.Config, facebookmarketing.Resource] {
+	return builder.CaptureSpec[facebookmarketing.Config, facebookmarketing.Resource]{
 		AutoDiscover: &capture.AutoDiscover{AddNewBindings: true, EvolveIncompatibleCollections: true},
 		Endpoint:     endpoint.ConnectorSpec[facebookmarketing.Config]{Connector: endpoint.Connector[facebookmarketing.Config]{Image: facebookmarketing.Image, Config: config}},
 		Bindings:     bindings,
@@ -84,7 +80,7 @@ func facebookMarketingSpec(config facebookmarketing.Config, bindings ...capture.
 }
 
 func TestFacebookMarketingSamplesRoundTrip(test *testing.T) {
-	assertCaptureSamplesRoundTrip[facebookmarketing.Config, facebookmarketing.Resource](test, facebookMarketingConnector, "../../catalog/capture/facebookmarketing/testdata")
+	resourcetest.AssertCaptureSamplesRoundTrip[facebookmarketing.Config, facebookmarketing.Resource](test, connector, "../../catalog/capture/facebookmarketing/testdata")
 }
 
 // A capture created through the dashboard login imports with its OAuth secrets left out of the configuration, which
@@ -105,45 +101,35 @@ func TestFacebookMarketingImportOfADashboardLoginPlansNoChanges(test *testing.T)
 		Credentials: facebookmarketing.Credentials{Title: native.CredentialsTitleOAuth},
 	}
 
-	entry := newConnectorCapture[facebookmarketing.Config, facebookmarketing.Resource](test, facebookMarketingConnector, facebookMarketingLive)
+	entry := resourcetest.NewCapture[facebookmarketing.Config, facebookmarketing.Resource](test, New, connector, facebookMarketingLive)
 
-	var state tftypes.Value = entry.importState(test, "acmeCo/ads/source-facebook-marketing-native", false)
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/ads/source-facebook-marketing-native", false)
 
-	entry.assertPlansNoChanges(test, "acmeCo/ads", facebookMarketingSpec(config), state)
+	entry.AssertPlansNoChanges(test, "acmeCo/ads", facebookMarketingSpec(config), state)
 
-	entry.assertAppliesWithoutPublishing(test, "acmeCo/ads", facebookMarketingSpec(config,
+	entry.AssertAppliesWithoutPublishing(test, "acmeCo/ads", facebookMarketingSpec(config,
 		capture.Binding[facebookmarketing.Resource]{Resource: facebookmarketing.Resource{Name: "campaigns", Interval: "PT1H"}, Target: "acmeCo/facebook/campaigns"},
 		capture.Binding[facebookmarketing.Resource]{Resource: facebookmarketing.Resource{Name: "spend_by_age", Interval: "PT1H"}, Target: "acmeCo/facebook/spend_by_age"},
 	), state)
 }
 
 func TestFacebookMarketingSecretsAreWriteOnly(test *testing.T) {
-	codec, err := newCodec[captureDocument[facebookmarketing.Config, facebookmarketing.Resource]](facebookMarketingConnector, captureType[facebookmarketing.Resource]())
+	entry := resourcetest.NewCapture[facebookmarketing.Config, facebookmarketing.Resource](test, New, connector, "")
 
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	config, err := codec.Value("ads", facebookMarketingSpec(facebookmarketing.Config{
+	entry.AssertWriteOnly(test, "ads", facebookMarketingSpec(facebookmarketing.Config{
 		AccountIDs: "123456789",
 		Credentials: facebookmarketing.Credentials{
 			Title:       native.CredentialsTitleOAuth,
 			OAuthClient: native.OAuthClient{ClientID: "<app-id>", ClientSecret: "<app-secret>"},
 			AccessToken: "<access-token>",
 		},
-	}))
-
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	assertWriteOnly(test, codec.secrets, config,
-		configAttributePath("credentials", "client_id"),
-		configAttributePath("credentials", "client_secret"),
-		configAttributePath("credentials", "access_token"),
+	}),
+		resourcetest.ConfigPath("credentials", "client_id"),
+		resourcetest.ConfigPath("credentials", "client_secret"),
+		resourcetest.ConfigPath("credentials", "access_token"),
 	)
 
-	if path := configAttributePath("credentials", "credentials_title"); codec.secrets.attribute(path) {
+	if path := resourcetest.ConfigPath("credentials", "credentials_title"); entry.WriteOnly(path) {
 		test.Errorf("%s is a secret, want it readable in state", path)
 	}
 }

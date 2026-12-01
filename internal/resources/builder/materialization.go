@@ -69,6 +69,12 @@ var materializationAddedBindings addedBindings = addedBindings{
 // fieldsRecommendedPath is the path of source.fields_recommended.
 var fieldsRecommendedPath *tftypes.AttributePath = tftypes.NewAttributePath().WithAttributeName("source").WithAttributeName("fields_recommended")
 
+// NewMaterializationCodec returns the codec of a materialization connector, converting its specs to and from the
+// Terraform values of its resource. The tests of the resource packages build their configurations with it.
+func NewMaterializationCodec[C, R any](connector Connector) (*Codec[materializationDocument[C, R], MaterializationSpec[C, R]], error) {
+	return newCodec[materializationDocument[C, R]](connector, materializationType[C, R]())
+}
+
 // materializationOmittedDefault reports an unlimited source.fields_recommended, Estuary's default, which live specs omit.
 func materializationOmittedDefault(path *tftypes.AttributePath, value tftypes.Value) bool {
 	depth, isKnown := known[string](value)

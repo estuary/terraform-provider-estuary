@@ -1,4 +1,4 @@
-package builder
+package sourceappleappstore
 
 import (
 	"testing"
@@ -7,14 +7,10 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/appleappstore"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/native"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/builder"
+	"github.com/estuary/terraform-provider-estuary/internal/resources/resourcetest"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
-
-var appleAppStoreConnector Connector = Connector{
-	TypeName:      "source_apple_app_store",
-	Image:         appleappstore.Image,
-	ConnectorName: appleappstore.ConnectorName,
-}
 
 // appleAppStoreLive is an Apple App Store capture as the dashboard publishes it: a sealed API key, with the hidden
 // access token the form leaves empty, an empty app list, and discovered bindings with their resource paths.
@@ -62,8 +58,8 @@ const appleAppStoreLive string = `
 	expectPubId: "11:22:33:44:55:66:77:88"
 `
 
-func appleAppStoreSpec(config appleappstore.Config, bindings ...capture.Binding[appleappstore.Resource]) CaptureSpec[appleappstore.Config, appleappstore.Resource] {
-	return CaptureSpec[appleappstore.Config, appleappstore.Resource]{
+func appleAppStoreSpec(config appleappstore.Config, bindings ...capture.Binding[appleappstore.Resource]) builder.CaptureSpec[appleappstore.Config, appleappstore.Resource] {
+	return builder.CaptureSpec[appleappstore.Config, appleappstore.Resource]{
 		AutoDiscover: &capture.AutoDiscover{AddNewBindings: true, EvolveIncompatibleCollections: true},
 		Endpoint:     endpoint.ConnectorSpec[appleappstore.Config]{Connector: endpoint.Connector[appleappstore.Config]{Image: appleappstore.Image, Config: config}},
 		Bindings:     bindings,
@@ -71,7 +67,7 @@ func appleAppStoreSpec(config appleappstore.Config, bindings ...capture.Binding[
 }
 
 func TestAppleAppStoreSamplesRoundTrip(test *testing.T) {
-	assertCaptureSamplesRoundTrip[appleappstore.Config, appleappstore.Resource](test, appleAppStoreConnector, "../../catalog/capture/appleappstore/testdata")
+	resourcetest.AssertCaptureSamplesRoundTrip[appleappstore.Config, appleappstore.Resource](test, connector, "../../catalog/capture/appleappstore/testdata")
 }
 
 func TestAppleAppStoreImportPlansNoChanges(test *testing.T) {
@@ -79,26 +75,22 @@ func TestAppleAppStoreImportPlansNoChanges(test *testing.T) {
 		Credentials: appleappstore.Credentials{Title: native.CredentialsTitlePrivateApp},
 	}
 
-	entry := newConnectorCapture[appleappstore.Config, appleappstore.Resource](test, appleAppStoreConnector, appleAppStoreLive)
+	entry := resourcetest.NewCapture[appleappstore.Config, appleappstore.Resource](test, New, connector, appleAppStoreLive)
 
-	var state tftypes.Value = entry.importState(test, "acmeCo/apps/source-apple-app-store", false)
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/apps/source-apple-app-store", false)
 
-	entry.assertPlansNoChanges(test, "acmeCo/apps", appleAppStoreSpec(config), state)
+	entry.AssertPlansNoChanges(test, "acmeCo/apps", appleAppStoreSpec(config), state)
 
-	entry.assertAppliesWithoutPublishing(test, "acmeCo/apps", appleAppStoreSpec(config,
+	entry.AssertAppliesWithoutPublishing(test, "acmeCo/apps", appleAppStoreSpec(config,
 		capture.Binding[appleappstore.Resource]{Resource: appleappstore.Resource{Name: "app_reviews", Interval: "PT1H"}, Target: "acmeCo/app-store/app_reviews"},
 		capture.Binding[appleappstore.Resource]{Resource: appleappstore.Resource{Name: "app_sessions", Interval: "PT1H"}, Target: "acmeCo/app-store/app_sessions"},
 	), state)
 }
 
 func TestAppleAppStoreSecretsAreWriteOnly(test *testing.T) {
-	codec, err := newCodec[captureDocument[appleappstore.Config, appleappstore.Resource]](appleAppStoreConnector, captureType[appleappstore.Resource]())
+	entry := resourcetest.NewCapture[appleappstore.Config, appleappstore.Resource](test, New, connector, "")
 
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	config, err := codec.Value("apps", appleAppStoreSpec(appleappstore.Config{
+	entry.AssertWriteOnly(test, "apps", appleAppStoreSpec(appleappstore.Config{
 		Credentials: appleappstore.Credentials{
 			Title:       native.CredentialsTitlePrivateApp,
 			PrivateKey:  "<private-key>",
@@ -106,20 +98,14 @@ func TestAppleAppStoreSecretsAreWriteOnly(test *testing.T) {
 			IssuerID:    "<issuer-id>",
 			AccessToken: "<access-token>",
 		},
-	}))
-
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	assertWriteOnly(test, codec.secrets, config,
-		configAttributePath("credentials", "private_key"),
-		configAttributePath("credentials", "key_id"),
-		configAttributePath("credentials", "issuer_id"),
-		configAttributePath("credentials", "access_token"),
+	}),
+		resourcetest.ConfigPath("credentials", "private_key"),
+		resourcetest.ConfigPath("credentials", "key_id"),
+		resourcetest.ConfigPath("credentials", "issuer_id"),
+		resourcetest.ConfigPath("credentials", "access_token"),
 	)
 
-	if path := configAttributePath("credentials", "credentials_title"); codec.secrets.attribute(path) {
+	if path := resourcetest.ConfigPath("credentials", "credentials_title"); entry.WriteOnly(path) {
 		test.Errorf("%s is a secret, want it readable in state", path)
 	}
 }

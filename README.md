@@ -1,7 +1,7 @@
 # Estuary Terraform Provider
 
 <p align="center">
-  <a href="https://estuary.dev"><img src="https://storage.googleapis.com/estuary-marketing-strapi-uploads/uploads//estuary_logo_a373037876/estuary_logo_a373037876.png" width="200" alt="Estuary"></a>
+  <a href="https://estuary.dev"><img src="hhttps://docs.estuary.dev/img/estuary-new.png" alt="Estuary"></a>
 </p>
 <p align="center">
     <b>Build millisecond-latency, scalable, future-proof data pipelines in minutes</b>
@@ -51,7 +51,7 @@ terraform {
   required_providers {
     estuary = {
       source  = "estuary/estuary"
-      version = "~> 0.1"
+      version = "~> 0.1.1"
     }
   }
 }

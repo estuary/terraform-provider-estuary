@@ -4,7 +4,7 @@ terraform {
   required_providers {
     estuary = {
       source  = "estuary/estuary"
-      version = "~> 0.1"
+      version = "~> 0.1.1"
     }
   }
 }

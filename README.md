@@ -1,7 +1,7 @@
 # Estuary Terraform Provider
 
 <p align="center">
-  <a href="https://estuary.dev"><img src="hhttps://docs.estuary.dev/img/estuary-new.png" alt="Estuary"></a>
+  <a href="https://estuary.dev"><img src="https://docs.estuary.dev/img/estuary-new.png" alt="Estuary"></a>
 </p>
 <p align="center">
     <b>Build millisecond-latency, scalable, future-proof data pipelines in minutes</b>

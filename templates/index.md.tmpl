@@ -8,7 +8,7 @@ description: |-
 
 Manage [Estuary](https://estuary.dev) captures (sources) and materializations (destinations) as code. Each resource manages a capture or a materialization of one Estuary connector, and each capture resource has a data source of the same name listing every live binding of a capture.
 
-New to the provider? Start with the [Getting Started](https://registry.terraform.io/providers/estuary/estuary/latest/docs/guides/getting-started) guide.
+New to the provider? Start with the [Getting Started](https://registry.terraform.io/providers/estuary/estuary/latest/docs/guides/getting-started) guide. Writing configuration with an AI assistant? See [Using These Docs With an AI Assistant](https://registry.terraform.io/providers/estuary/estuary/latest/docs#using-these-docs-with-an-ai-assistant).
 
 ## Prerequisites
 
@@ -50,3 +50,57 @@ An attribute set in the provider block overrides its environment variable. Every
 - [Existing Pipelines](https://registry.terraform.io/providers/estuary/estuary/latest/docs/guides/existing-pipelines)
 - [Task Settings](https://registry.terraform.io/providers/estuary/estuary/latest/docs/guides/task-settings)
 - [Multiple Environments](https://registry.terraform.io/providers/estuary/estuary/latest/docs/guides/multiple-environments)
+
+## Using These Docs With an AI Assistant
+
+Without these docs, an AI assistant guesses at resource types and attributes this provider doesn't have. HashiCorp's [Terraform MCP server](https://github.com/hashicorp/terraform-mcp-server) gives an assistant that supports the Model Context Protocol (MCP) the released provider docs from the Terraform Registry. Reading public registry docs needs no HCP Terraform token.
+
+The setup below runs the image's `latest` tag with Docker, which must be installed and running. To pin a version, add a tag that [Docker Hub](https://hub.docker.com/r/hashicorp/terraform-mcp-server/tags) lists. Without Docker, install a [prebuilt binary](https://github.com/hashicorp/terraform-mcp-server#download-a-binary) and run `terraform-mcp-server stdio` in place of the `docker run` command.
+
+### Claude Code
+
+```bash
+claude mcp add terraform -s user -t stdio -- docker run -i --rm hashicorp/terraform-mcp-server
+```
+
+`-s user` adds the server for all your projects. `-s project` instead writes a `.mcp.json` in the current directory, which a team can commit.
+
+### Claude Desktop and Cursor
+
+For Cursor, add the server to `~/.cursor/mcp.json`. For Claude Desktop, add it to `claude_desktop_config.json`, which [Connect to Local MCP Servers](https://modelcontextprotocol.io/quickstart/user) shows how to open.
+
+```json
+{
+  "mcpServers": {
+    "terraform": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "hashicorp/terraform-mcp-server"]
+    }
+  }
+}
+```
+
+### VS Code
+
+Add the server to `.vscode/mcp.json` in your workspace, which a team can commit. See [Add and Use MCP Servers in VS Code](https://code.visualstudio.com/docs/copilot/chat/mcp-servers).
+
+```json
+{
+  "servers": {
+    "terraform": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "hashicorp/terraform-mcp-server"]
+    }
+  }
+}
+```
+
+### Ask for Your Version
+
+The server reads the docs of the latest provider release unless asked for another version. If you run an older release, name it in your prompt. `.terraform.lock.hcl` records the version you run. For example: "Using version 0.1.1 of the `estuary/estuary` provider docs, ...".
+
+### Example Prompt
+
+> Using the `estuary/estuary` Terraform provider docs, write a Postgres capture that materializes to Snowflake.
+
+Check the result with `terraform validate` and `terraform plan` before you apply it.

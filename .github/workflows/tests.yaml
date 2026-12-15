@@ -21,7 +21,7 @@ jobs:
     outputs:
       has_code: ${{ steps.classifier.outputs.has_code }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v7.0.1
+      - uses: actions/checkout@v5.1.0
         with:
           fetch-depth: 0
 
@@ -44,9 +44,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.has_code == 'true'
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v7.0.1
+      - uses: actions/checkout@v5.1.0
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@v7.0.0
         with:
           go-version-file: 'go.mod'
           cache: false
@@ -76,7 +76,7 @@ jobs:
       - name: Build
         run: go build ./...
 
-      - uses: ./.github/actions/setup-flowctl
+      - uses: $/.github/actions/setup-flowctl
 
       - name: Test
         run: go test -race -count=1 ./...
@@ -90,9 +90,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.has_code == 'true'
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v7.0.1
+      - uses: actions/checkout@v5.1.0
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@v7.0.0
         with:
           go-version-file: 'go.mod'
           cache: false

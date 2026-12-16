@@ -1,0 +1,53 @@
+materializations:
+  acmeCo/clickhouse/cloud:
+    endpoint:
+      connector:
+        config:
+          address: 123456789.us-east-1.aws.clickhouse.cloud:9440
+          credentials:
+            auth_type: user_password
+            username: flow_user
+            password: <password>
+          database: my_database
+        image: ghcr.io/estuary/materialize-clickhouse:v1
+    bindings:
+      - resource:
+          table: my_table
+        source: acmeCo/source_collection
+
+  acmeCo/clickhouse/self-signed:
+    endpoint:
+      connector:
+        image: ghcr.io/estuary/materialize-clickhouse:v1
+        config:
+          address: 123.4.567.89
+          database: analytics
+          credentials:
+            auth_type: user_password
+            username: flow_materialize
+            password: <password>
+          advanced:
+            sslmode: require
+    bindings:
+      - resource: { table: orders }
+        source: acmeCo/orders
+
+  acmeCo/clickhouse/plaintext:
+    endpoint:
+      connector:
+        image: ghcr.io/estuary/materialize-clickhouse:v1
+        config:
+          address: 123.4.567.89:9000
+          database: analytics
+          credentials:
+            auth_type: user_password
+            username: flow_materialize
+            password: <password>
+          advanced:
+            sslmode: disable
+    bindings:
+      - resource: { table: events, delta_updates: true, partition_by: toYYYYMM(flow_published_at) }
+        source: acmeCo/events
+
+      - resource: { table: orders }
+        source: acmeCo/orders

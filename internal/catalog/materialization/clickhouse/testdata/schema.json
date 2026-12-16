@@ -1,0 +1,198 @@
+{
+  "endpoint": {
+    "$id": "https://github.com/estuary/connectors/materialize-clickhouse/config",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "address": {
+        "description": "Host and port of the database (in the form of host[:port]). Default is 9000 if SSL is disabled, 9440 if SSL is enabled.",
+        "order": 0,
+        "title": "Address",
+        "type": "string"
+      },
+      "advanced": {
+        "additionalProperties": false,
+        "advanced": true,
+        "description": "Options for advanced users. You should not typically need to modify these.",
+        "properties": {
+          "feature_flags": {
+            "description": "This property is intended for Estuary internal use. You should only modify this field as directed by Estuary support.",
+            "nonsensitive": true,
+            "title": "Feature Flags",
+            "type": "string"
+          },
+          "no_flow_document": {
+            "default": false,
+            "description": "When enabled the root document will not be required for standard updates.",
+            "nonsensitive": true,
+            "title": "Exclude Flow Document",
+            "type": "boolean"
+          },
+          "sslmode": {
+            "default": "verify-full",
+            "description": "Controls the TLS connection behavior.",
+            "enum": [
+              "disable",
+              "require",
+              "verify-full"
+            ],
+            "title": "SSL Mode",
+            "type": "string"
+          }
+        },
+        "title": "Advanced Options",
+        "type": "object"
+      },
+      "credentials": {
+        "default": {
+          "auth_type": "user_password"
+        },
+        "discriminator": {
+          "propertyName": "auth_type"
+        },
+        "oneOf": [
+          {
+            "$id": "https://github.com/estuary/connectors/materialize-clickhouse/username-password",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "auth_type": {
+                "const": "user_password",
+                "default": "user_password",
+                "order": 0,
+                "type": "string"
+              },
+              "password": {
+                "description": "Password for authentication.",
+                "order": 1,
+                "secret": true,
+                "title": "Password",
+                "type": "string"
+              },
+              "username": {
+                "description": "Username for authentication.",
+                "order": 0,
+                "title": "Username",
+                "type": "string"
+              }
+            },
+            "title": "Username and Password",
+            "type": "object"
+          }
+        ],
+        "order": 3,
+        "title": "Authentication",
+        "type": "object"
+      },
+      "database": {
+        "description": "Name of the ClickHouse database to materialize to.",
+        "order": 1,
+        "title": "Database",
+        "type": "string"
+      },
+      "hardDelete": {
+        "default": false,
+        "description": "If this option is enabled items deleted in the source will also be deleted from the destination. By default this is disabled and _meta/op in the destination will signify whether rows have been deleted (soft-delete).",
+        "nonsensitive": true,
+        "order": 2,
+        "title": "Hard Delete",
+        "type": "boolean"
+      },
+      "syncSchedule": {
+        "additionalProperties": false,
+        "description": "Configure schedule of transactions for the materialization.",
+        "properties": {
+          "fastSyncEnabledDays": {
+            "description": "Days of the week that the configured Sync Frequency is active. On days that are not enabled, transactions will be executed more slowly for the entire day. Examples: 'M-F' (Monday through Friday, inclusive), 'M,W,F' (Monday, Wednesday, and Friday), 'Su-T,Th-S' (Sunday through Tuesday, inclusive; Thursday through Saturday, inclusive). All days are enabled if unset.",
+            "nonsensitive": true,
+            "order": 4,
+            "title": "Fast Sync Enabled Days",
+            "type": "string"
+          },
+          "fastSyncStartTime": {
+            "description": "Time of day that transactions begin executing at the configured Sync Frequency. Prior to this time transactions will be executed more slowly. Must be in the form of '09:00'.",
+            "nonsensitive": true,
+            "order": 2,
+            "pattern": "^(0?[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Fast Sync Start Time",
+            "type": "string"
+          },
+          "fastSyncStopTime": {
+            "description": "Time of day that transactions stop executing at the configured Sync Frequency. After this time transactions will be executed more slowly. Must be in the form of '17:00'.",
+            "nonsensitive": true,
+            "order": 3,
+            "pattern": "^(0?[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Fast Sync Stop Time",
+            "type": "string"
+          },
+          "syncFrequency": {
+            "description": "Frequency at which transactions are executed when the materialization is fully caught up and streaming changes. May be enabled only for certain time periods and days of the week if configured below; otherwise it is effective 24/7. Defaults to 30 minutes if unset.",
+            "enum": [
+              "0s",
+              "30s",
+              "1m",
+              "2m30s",
+              "5m",
+              "15m",
+              "20m",
+              "30m",
+              "1h",
+              "2h",
+              "4h"
+            ],
+            "nonsensitive": true,
+            "order": 0,
+            "title": "Sync Frequency",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "Timezone applicable to sync time windows and active days. Must be a valid IANA time zone name or +HH:MM offset.",
+            "nonsensitive": true,
+            "order": 1,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "title": "Sync Schedule",
+        "type": "object"
+      }
+    },
+    "required": [
+      "address",
+      "database",
+      "credentials"
+    ],
+    "title": "SQL Connection",
+    "type": "object"
+  },
+  "resource": {
+    "$id": "https://github.com/estuary/connectors/materialize-clickhouse/table-config",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "delta_updates": {
+        "default": false,
+        "description": "Should updates to this table be done via delta updates. Default is false.",
+        "nonsensitive": true,
+        "title": "Delta Update",
+        "type": "boolean",
+        "x-delta-updates": true
+      },
+      "partition_by": {
+        "advanced": true,
+        "description": "Optional expression to use as the table's PARTITION BY clause, for example toYYYYMM(flow_published_at). Leave blank for ClickHouse's default single partition. Use a low-cardinality expression: ClickHouse recommends well under 1000 total partitions, and inserts spanning more than 100 partitions are rejected by default. Changing this value requires backfilling the binding, which drops and re-creates the table.",
+        "nonsensitive": true,
+        "title": "Partition By",
+        "type": "string"
+      },
+      "table": {
+        "description": "Name of the database table.",
+        "title": "Table",
+        "type": "string",
+        "x-collection-name": true
+      }
+    },
+    "required": [
+      "table"
+    ],
+    "title": "SQL Table",
+    "type": "object"
+  }
+}

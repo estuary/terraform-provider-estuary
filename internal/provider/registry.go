@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"github.com/estuary/terraform-provider-estuary/internal/resources/materializationclickhouse"
 	"github.com/estuary/terraform-provider-estuary/internal/resources/materializationdatabricks"
 	"github.com/estuary/terraform-provider-estuary/internal/resources/materializationdekaf"
 	"github.com/estuary/terraform-provider-estuary/internal/resources/materializationiceberg"
@@ -32,6 +33,7 @@ import (
 var resources []func() resource.Resource = []func() resource.Resource{
 	materializationmysql.NewAurora,
 	materializationpostgres.NewAurora,
+	materializationclickhouse.New,
 	materializationdatabricks.New,
 	materializationdekaf.NewBytewax,
 	materializationdekaf.NewClickHouse,

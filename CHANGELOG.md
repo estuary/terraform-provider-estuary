@@ -1,0 +1,121 @@
+# Changelog
+
+User-facing changes to the Estuary Terraform provider, newest first. Each release lists its changes under BREAKING CHANGES, FEATURES, ENHANCEMENTS, BUG FIXES and NOTES, following the [Terraform provider changelog convention](https://developer.hashicorp.com/terraform/plugin/best-practices/versioning#changelog-specification). Changes not yet released go under Unreleased.
+
+## Unreleased
+
+FEATURES:
+
+* **New Resource:** `estuary_materialization_clickhouse`
+
+## 0.1.2 (December 4, 2026)
+
+FEATURES:
+
+* **New Resource:** `estuary_materialization_databricks`
+* **New Resource:** `estuary_materialization_kafka`
+* **New Resource:** `estuary_source_amazon_documentdb`
+* **New Resource:** `estuary_source_apple_app_store`
+* **New Resource:** `estuary_source_facebook_marketing`
+* **New Resource:** `estuary_source_google_play`
+* **New Resource:** `estuary_source_google_search_console`
+* **New Resource:** `estuary_source_http_ingest`
+* **New Resource:** `estuary_source_kafka`
+* **New Resource:** `estuary_source_mysql_batch`
+* **New Resource:** `estuary_source_redshift_batch`
+* **New Resource:** `estuary_source_salesforce`
+* **New Resource:** `estuary_source_stripe`
+* **New Resource:** `estuary_source_zendesk_support`
+* **New Data Source:** `estuary_source_amazon_documentdb`
+* **New Data Source:** `estuary_source_apple_app_store`
+* **New Data Source:** `estuary_source_facebook_marketing`
+* **New Data Source:** `estuary_source_google_play`
+* **New Data Source:** `estuary_source_google_search_console`
+* **New Data Source:** `estuary_source_http_ingest`
+* **New Data Source:** `estuary_source_kafka`
+* **New Data Source:** `estuary_source_mysql_batch`
+* **New Data Source:** `estuary_source_redshift_batch`
+* **New Data Source:** `estuary_source_salesforce`
+* **New Data Source:** `estuary_source_stripe`
+* **New Data Source:** `estuary_source_zendesk_support`
+
+ENHANCEMENTS:
+
+* resource/estuary_source_* and resource/estuary_materialization_*: Add the optional `data_plane` attribute, which sets the data plane a new capture or materialization is created in and holds the one the live task runs in. Configuring a data plane other than the live one fails the plan, as Estuary can't move a live task.
+* provider: Changing `data_plane` or removing it leaves existing captures and materializations in their data plane. It applies only to those created afterwards.
+* resource/estuary_source_postgres, estuary_source_mysql, estuary_source_mongodb, estuary_materialization_postgres, estuary_materialization_mysql (and their Aurora and RDS variants): Add the `known_hosts` and `skip_host_key_verification` attributes to the SSH tunnel.
+
+BUG FIXES:
+
+* resource/estuary_source_*: Discovery of a live capture runs on the data plane the capture runs in, not the provider one.
+* resource/estuary_materialization_*: The dry run of a replaced materialization runs on the data plane of the live one.
+
+NOTES:
+
+* resource/estuary_source_*: A capture whose live SSH tunnel sets `knownHosts` now imports it, and plans its removal until the configuration sets `known_hosts`.
+* An import stores `name` with the tenant. A configured `name` without the tenant plans one change to `name`, which only rewrites it in state.
+
+## 0.1.1 (November 18, 2026)
+
+BREAKING CHANGES:
+
+* resource/estuary_source_* and resource/estuary_materialization_*: `bindings` is a set instead of a list. Configurations keep the list syntax, and plans show only the bindings added, removed or changed. Sets have no index, so references such as `bindings[0]` must become `for` expressions.
+* resource/estuary_source_* and resource/estuary_materialization_*: Imports no longer adopt live bindings. Terraform manages only the bindings the configuration declares. Applies keep the others unless `keep_unmanaged_bindings = false`.
+
+ENHANCEMENTS:
+
+* resource/estuary_source_*: When a binding targets a collection Estuary doesn't have yet, the apply discovers the capture and creates that collection from the discovered schema, as the dashboard does.
+* resource/estuary_source_*: Discovery of a binding's default `target` runs during the apply when the configuration depends on values known only after another resource's apply.
+* resource/estuary_source_* and resource/estuary_materialization_*: Setting `backfill.trigger` on a binding that Estuary already has, as Terraform takes it over, backfills it in the same apply.
+* resource/estuary_source_* and resource/estuary_materialization_*: Applies keep the shard `flags` that Estuary sets and the configuration doesn't, and plans warn instead of removing them. Those flags aren't stored in state or imported.
+* resource/estuary_source_*: A plan that resets a collection with `dataflowReset` lists the capture's bindings that share it.
+
+BUG FIXES:
+
+* resource/estuary_materialization_*: Fix binding comparison when several bindings read the same collection (fan-in).
+
+## 0.1.0 (November 10, 2026)
+
+First release. The provider manages Estuary captures and materializations by running `flowctl`, and needs Terraform 1.11 or later.
+
+FEATURES:
+
+* **New Resource:** `estuary_source_aurora_mysql`
+* **New Resource:** `estuary_source_aurora_postgres`
+* **New Resource:** `estuary_source_dynamodb`
+* **New Resource:** `estuary_source_mongodb`
+* **New Resource:** `estuary_source_mysql`
+* **New Resource:** `estuary_source_postgres`
+* **New Resource:** `estuary_source_rds_mysql`
+* **New Resource:** `estuary_source_rds_postgres`
+* **New Resource:** `estuary_materialization_aurora_mysql`
+* **New Resource:** `estuary_materialization_aurora_postgres`
+* **New Resource:** `estuary_materialization_dekaf_bytewax`
+* **New Resource:** `estuary_materialization_dekaf_clickhouse`
+* **New Resource:** `estuary_materialization_dekaf_generic`
+* **New Resource:** `estuary_materialization_dekaf_imply_polaris`
+* **New Resource:** `estuary_materialization_dekaf_materialize`
+* **New Resource:** `estuary_materialization_dekaf_risingwave`
+* **New Resource:** `estuary_materialization_dekaf_singlestore`
+* **New Resource:** `estuary_materialization_dekaf_startree`
+* **New Resource:** `estuary_materialization_dekaf_tinybird`
+* **New Resource:** `estuary_materialization_iceberg`
+* **New Resource:** `estuary_materialization_mysql`
+* **New Resource:** `estuary_materialization_postgres`
+* **New Resource:** `estuary_materialization_rds_mysql`
+* **New Resource:** `estuary_materialization_rds_postgres`
+* **New Resource:** `estuary_materialization_s3_iceberg`
+* **New Resource:** `estuary_materialization_snowflake`
+* **New Resource:** `estuary_materialization_webhook`
+* **New Data Source:** `estuary_source_aurora_mysql`
+* **New Data Source:** `estuary_source_aurora_postgres`
+* **New Data Source:** `estuary_source_dynamodb`
+* **New Data Source:** `estuary_source_mongodb`
+* **New Data Source:** `estuary_source_mysql`
+* **New Data Source:** `estuary_source_postgres`
+* **New Data Source:** `estuary_source_rds_mysql`
+* **New Data Source:** `estuary_source_rds_postgres`
+* provider: `tenant`, `token`, `data_plane`, `flowctl_path` and `backend` settings, also read from `ESTUARY_TENANT`, `FLOW_AUTH_TOKEN`, `ESTUARY_DATA_PLANE` and `ESTUARY_BACKEND`.
+* resource/estuary_source_* and resource/estuary_materialization_*: Import of existing captures and materializations, backfill triggers per binding and per task, shard settings, and `keep_unmanaged_bindings` to keep or remove the live bindings the configuration doesn't declare.
+* Connector secrets are write-only: Terraform sends them to Estuary but never stores them in state or shows them in plans. State keeps a salted hash of each one, so plans warn when a secret changes in the configuration or outside Terraform, and when one is removed.
+* Guides: Getting Started, Bindings, Backfills, Secrets, Existing Pipelines, Task Settings and Multiple Environments.

@@ -93,6 +93,7 @@ Connectors configured the same way share one page, with examples and every attri
 | [Apache Iceberg](internal/resources/materializationiceberg/README.md) | `estuary_materialization_iceberg` |
 | [Apache Iceberg Tables in Amazon S3 (delta updates)](internal/resources/materializations3iceberg/README.md) | `estuary_materialization_s3_iceberg` |
 | [Apache Kafka](internal/resources/materializationkafka/README.md) | `estuary_materialization_kafka` |
+| [ClickHouse](internal/resources/materializationclickhouse/README.md) | `estuary_materialization_clickhouse` |
 | [Databricks](internal/resources/materializationdatabricks/README.md) | `estuary_materialization_databricks` |
 | [Dekaf](internal/resources/materializationdekaf/README.md) | `estuary_materialization_dekaf_generic`, `estuary_materialization_dekaf_bytewax`, `estuary_materialization_dekaf_clickhouse`, `estuary_materialization_dekaf_imply_polaris`, `estuary_materialization_dekaf_materialize`, `estuary_materialization_dekaf_risingwave`, `estuary_materialization_dekaf_singlestore`, `estuary_materialization_dekaf_startree`, `estuary_materialization_dekaf_tinybird` |
 | [HTTP Webhook](internal/resources/materializationwebhook/README.md) | `estuary_materialization_webhook` |
@@ -299,13 +300,15 @@ git config core.hooksPath .githooks
 3. Before opening the pull request, check that:
    - [ ] `go vet ./...` and `go test ./...` pass
    - [ ] `go generate ./...` ran, by hand or through the pre-commit hook, and its `docs/` changes are committed, and new resources have examples and a README
+   - [ ] A user-facing change has an entry under `Unreleased` in [CHANGELOG.md](CHANGELOG.md)
 4. Open the pull request against `main`.
 
 ### Releasing
 
 Releases are cut by pushing a version tag on `main`. Only release maintainers can push `v*` tags.
 
-1. Pick the next [semantic version](https://semver.org), such as `v0.2.0`, and tag the `main` commit to release:
+1. In [CHANGELOG.md](CHANGELOG.md), rename `Unreleased` to the version and date, such as `0.2.0 (January 12, 2027)`, add an empty `Unreleased` above it, and merge that change to `main`.
+2. Pick the next [semantic version](https://semver.org), such as `v0.2.0`, and tag the `main` commit to release:
 
    ```bash
    git switch main
@@ -314,6 +317,6 @@ Releases are cut by pushing a version tag on `main`. Only release maintainers ca
    git push origin v0.2.0
    ```
 
-2. The push starts the `Release` workflow. Approve its run in the `release` environment, which holds the signing key.
-3. The workflow refuses tags whose commit isn't on `main`. It then builds the provider for every platform, signs the checksums with the Estuary GPG key and publishes a GitHub Release.
-4. The Terraform Registry picks up the GitHub Release within a few minutes. Terraform downloads the provider from that release, so never delete one that was published.
+3. The push starts the `Release` workflow. Approve its run in the `release` environment, which holds the signing key.
+4. The workflow refuses tags whose commit isn't on `main`. It then builds the provider for every platform, signs the checksums with the Estuary GPG key and publishes a GitHub Release.
+5. The Terraform Registry picks up the GitHub Release within a few minutes. Terraform downloads the provider from that release, so never delete one that was published.

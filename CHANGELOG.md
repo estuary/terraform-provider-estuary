@@ -1,6 +1,6 @@
 # Changelog
 
-User-facing changes to the Estuary Terraform provider, newest first. Each release lists its changes under BREAKING CHANGES, FEATURES, ENHANCEMENTS, BUG FIXES and NOTES, following the [Terraform provider changelog convention](https://developer.hashicorp.com/terraform/plugin/best-practices/versioning#changelog-specification). Changes not yet released go under Unreleased.
+User-facing changes to the Estuary Terraform provider, newest first. Each release lists its changes under BREAKING CHANGES, FEATURES, ENHANCEMENTS, BUG FIXES and NOTES, following the [Terraform provider changelog convention](https://developer.hashicorp.com/terraform/plugin/best-practices/versioning#changelog-specification). Changes not yet released go under Unreleased. BUG FIXES lists only fixes to behavior a release shipped: a fix to a change still under Unreleased updates that change's entry instead.
 
 ## Unreleased
 
@@ -48,7 +48,6 @@ ENHANCEMENTS:
 BUG FIXES:
 
 * resource/estuary_source_*: Discovery of a live capture runs on the data plane the capture runs in, not the provider one.
-* resource/estuary_materialization_*: The dry run of a replaced materialization runs on the data plane of the live one.
 
 NOTES:
 
@@ -69,10 +68,7 @@ ENHANCEMENTS:
 * resource/estuary_source_* and resource/estuary_materialization_*: Setting `backfill.trigger` on a binding that Estuary already has, as Terraform takes it over, backfills it in the same apply.
 * resource/estuary_source_* and resource/estuary_materialization_*: Applies keep the shard `flags` that Estuary sets and the configuration doesn't, and plans warn instead of removing them. Those flags aren't stored in state or imported.
 * resource/estuary_source_*: A plan that resets a collection with `dataflowReset` lists the capture's bindings that share it.
-
-BUG FIXES:
-
-* resource/estuary_materialization_*: Fix binding comparison when several bindings read the same collection (fan-in).
+* resource/estuary_source_* and resource/estuary_materialization_*: The plan fails when two bindings share a resource, which Estuary would reject at apply.
 
 ## 0.1.0 (November 10, 2026)
 

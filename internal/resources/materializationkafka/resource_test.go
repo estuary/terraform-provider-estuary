@@ -118,6 +118,14 @@ func TestKafkaSamplesRoundTrip(test *testing.T) {
 	resourcetest.AssertMaterializationSamplesRoundTrip[kafka.Config, kafka.Resource](test, connector, "../../catalog/materialization/kafka/testdata")
 }
 
+func TestKafkaTopicsMatchIgnoringCase(test *testing.T) {
+	resourcetest.AssertTablesMatchIgnoringCase[kafka.Config, kafka.Resource](test, New, connector, "../../catalog/materialization/kafka/testdata")
+}
+
+func TestKafkaTopicsPairIgnoringCase(test *testing.T) {
+	resourcetest.AssertTablesPairIgnoringCase[kafka.Config, kafka.Resource](test, New, connector, "../../catalog/materialization/kafka/testdata")
+}
+
 func TestKafkaMaterializationImportPlansNoChanges(test *testing.T) {
 	var logicalTypes bool = true
 

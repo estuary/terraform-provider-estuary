@@ -63,7 +63,7 @@ type Config struct {
 
 // Resource identifies the target ClickHouse table.
 type Resource struct {
-	Table        string `yaml:"table" x-collection-name:"true" description:"ClickHouse table to materialize into."`
+	Table        string `yaml:"table" x-collection-name:"true" description:"ClickHouse table to materialize into. Case-sensitive, so Orders and orders are two tables."`
 	DeltaUpdates bool   `yaml:"delta_updates,omitempty" x-delta-updates:"true" description:"Whether the binding uses delta updates. Defaults to false. Switching it from true to false requires a backfill: in the same change, set or raise backfill.trigger, or set or raise the materialization's, which backfills every enabled binding, or the plan fails."`
 	PartitionBy  string `yaml:"partition_by,omitempty" description:"Expression of the table's PARTITION BY clause (e.g., 'toYYYYMM(flow_published_at)'). Changing it on an existing binding requires a backfill, which drops and re-creates the table: in the same change, set or raise backfill.trigger, or set or raise the materialization's, or the apply fails."`
 }

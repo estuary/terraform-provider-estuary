@@ -275,7 +275,7 @@ Backfill control of the binding. See [Backfill Control](../../../docs/guides/bac
 
 | Attribute | Type | Required | Description |
 |---|---|---|---|
-| `table` | String | Yes | ClickHouse table to materialize into. Changing it on an existing binding moves it to a new table, which the connector backfills from the start of the collection, leaving the old table in place. |
+| `table` | String | Yes | ClickHouse table to materialize into. Case-sensitive, so `Orders` and `orders` are two tables. Changing it on an existing binding moves it to a new table, which the connector backfills from the start of the collection, leaving the old table in place. |
 | `delta_updates` | Bool | No | Whether the binding uses delta updates. Defaults to `false`, see [Delta Updates](https://docs.estuary.dev/reference/Connectors/materialization-connectors/ClickHouse/#delta-updates). Switching it from `true` to `false` requires a backfill: in the same change, set or raise `backfill.trigger`, or set or raise the materialization's, which backfills every enabled binding, or the plan fails. |
 | `partition_by` | String | No | Expression of the table's `PARTITION BY` clause (e.g., `toYYYYMM(flow_published_at)`), see [Custom partitioning key](https://clickhouse.com/docs/engines/table-engines/mergetree-family/custom-partitioning-key). Changing it on an existing binding requires a backfill, which drops and re-creates the table: in the same change, set or raise `backfill.trigger`, or set or raise the materialization's, or the apply fails. |
 

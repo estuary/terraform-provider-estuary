@@ -5,12 +5,15 @@ package resourcetest
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/estuary/terraform-provider-estuary/internal/catalog"
+	"github.com/estuary/terraform-provider-estuary/internal/catalog/materialization"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/spectest"
 	"github.com/estuary/terraform-provider-estuary/internal/resources/builder"
 	"github.com/estuary/terraform-provider-estuary/internal/resources/builder/translator"
@@ -249,6 +252,19 @@ func (entry Entry[S]) Config(test *testing.T, name string, configured S) tftypes
 func (entry Entry[S]) ImportState(test *testing.T, id string, warnsUnmanaged bool) tftypes.Value {
 	test.Helper()
 
+	state, diagnostics := entry.importState(test, id)
+
+	if warned := diagnostics.WarningsCount() > 0; warned != warnsUnmanaged {
+		test.Errorf("import warnings = %v, want a warning about unmanaged fields = %v", diagnostics.Warnings(), warnsUnmanaged)
+	}
+
+	return state
+}
+
+// importState returns the state terraform import leaves for id, refreshed, and the import warnings.
+func (entry Entry[S]) importState(test *testing.T, id string) (tftypes.Value, diag.Diagnostics) {
+	test.Helper()
+
 	var importResp resource.ImportStateResponse = resource.ImportStateResponse{
 		State: entry.state(tftypes.NewValue(entry.schema.Type().TerraformType(context.Background()), nil)),
 	}
@@ -259,11 +275,7 @@ func (entry Entry[S]) ImportState(test *testing.T, id string, warnsUnmanaged boo
 		test.Fatalf("import: %v", importResp.Diagnostics)
 	}
 
-	if warned := importResp.Diagnostics.WarningsCount() > 0; warned != warnsUnmanaged {
-		test.Errorf("import warnings = %v, want a warning about unmanaged fields = %v", importResp.Diagnostics.Warnings(), warnsUnmanaged)
-	}
-
-	return entry.Refresh(test, importResp.State.Raw)
+	return entry.Refresh(test, importResp.State.Raw), importResp.Diagnostics
 }
 
 // Refresh returns state as terraform refresh leaves it, which must report nothing.
@@ -343,14 +355,7 @@ func (entry Entry[S]) Plan(test *testing.T, name string, configured S, state tft
 	test.Helper()
 
 	var config tftypes.Value = entry.Config(test, name, configured)
-	var modifyPlanReq resource.ModifyPlanRequest = resource.ModifyPlanRequest{
-		State:  entry.state(state),
-		Plan:   tfsdk.Plan{Schema: entry.schema, Raw: entry.proposedPlan(test, config, state)},
-		Config: tfsdk.Config{Schema: entry.schema, Raw: config},
-	}
-	var modifyPlanResp resource.ModifyPlanResponse = resource.ModifyPlanResponse{Plan: modifyPlanReq.Plan}
-
-	entry.resource.(resource.ResourceWithModifyPlan).ModifyPlan(context.Background(), modifyPlanReq, &modifyPlanResp)
+	var modifyPlanResp resource.ModifyPlanResponse = entry.modifyPlan(test, config, state)
 
 	if modifyPlanResp.Diagnostics.HasError() {
 		test.Fatalf("plan: %v", modifyPlanResp.Diagnostics)
@@ -361,6 +366,22 @@ func (entry Entry[S]) Plan(test *testing.T, name string, configured S, state tft
 	}
 
 	return config, modifyPlanResp
+}
+
+// modifyPlan plans config over state, as terraform plan does, errors included.
+func (entry Entry[S]) modifyPlan(test *testing.T, config tftypes.Value, state tftypes.Value) resource.ModifyPlanResponse {
+	test.Helper()
+
+	var modifyPlanReq resource.ModifyPlanRequest = resource.ModifyPlanRequest{
+		State:  entry.state(state),
+		Plan:   tfsdk.Plan{Schema: entry.schema, Raw: entry.proposedPlan(test, config, state)},
+		Config: tfsdk.Config{Schema: entry.schema, Raw: config},
+	}
+	var modifyPlanResp resource.ModifyPlanResponse = resource.ModifyPlanResponse{Plan: modifyPlanReq.Plan}
+
+	entry.resource.(resource.ResourceWithModifyPlan).ModifyPlan(context.Background(), modifyPlanReq, &modifyPlanResp)
+
+	return modifyPlanResp
 }
 
 // AssertPlansNoChanges checks that the configured spec plans exactly the imported state, without a warning, so
@@ -568,6 +589,116 @@ func AssertMaterializationSamplesRoundTrip[C, R any](test *testing.T, connector 
 			if gotName != name || !reflect.DeepEqual(got, spec) {
 				test.Errorf("%s %s: round trip = %s %+v, want %+v", file, name, gotName, got, spec)
 			}
+		}
+	}
+}
+
+// caseVariant returns the name of the full.yaml sample in directory, its spec with only its first binding, that binding
+// with its table, the R field tagged x-collection-name, in another case, and the table.
+func caseVariant[C, R any](test *testing.T, directory string) (string, builder.MaterializationSpec[C, R], materialization.Binding[R], string) {
+	test.Helper()
+
+	var specs map[string]builder.MaterializationSpec[C, R] = spectest.DecodeMaterializations[builder.MaterializationSpec[C, R]](test, filepath.Join(directory, "full.yaml"))
+	var names []string = slices.Sorted(maps.Keys(specs))
+	var resourceType reflect.Type = reflect.TypeFor[R]()
+	var field int = -1
+
+	for index := range resourceType.NumField() {
+		if catalog.CollectionNameField(resourceType.Field(index)) {
+			field = index
+		}
+	}
+
+	if field == -1 || len(names) == 0 || len(specs[names[0]].Bindings) == 0 {
+		test.Fatalf("%s: want a full.yaml sample with a binding whose resource has an x-collection-name table", directory)
+	}
+
+	var spec builder.MaterializationSpec[C, R] = specs[names[0]]
+	var variant materialization.Binding[R] = spec.Bindings[0]
+	var tableValue reflect.Value = reflect.ValueOf(&variant.Resource).Elem().Field(field)
+	var table string = tableValue.String()
+
+	if upper := strings.ToUpper(table); upper != table {
+		tableValue.SetString(upper)
+	} else {
+		tableValue.SetString(strings.ToLower(table))
+	}
+
+	spec.Bindings = spec.Bindings[:1]
+
+	return names[0], spec, variant, table
+}
+
+// AssertTablesMatchIgnoringCase checks that the connector matches table names ignoring case: the first binding of the
+// full.yaml sample in directory, declared again with its table in another case, plans as a duplicate resource.
+func AssertTablesMatchIgnoringCase[C, R any](test *testing.T, factory func() resource.Resource, connector builder.Connector, directory string) {
+	test.Helper()
+
+	name, spec, variant, table := caseVariant[C, R](test, directory)
+
+	spec.Bindings = append(spec.Bindings, variant)
+
+	entry := NewMaterialization[C, R](test, factory, connector, "")
+
+	var config tftypes.Value = entry.Config(test, name, spec)
+	var state tftypes.Value = tftypes.NewValue(entry.schema.Type().TerraformType(context.Background()), nil)
+
+	for _, diagnostic := range entry.modifyPlan(test, config, state).Diagnostics.Errors() {
+		if strings.HasPrefix(diagnostic.Summary(), "Bindings bound to the same resource") {
+			return
+		}
+	}
+
+	test.Errorf("%s: table %q and its case variant planned as two bindings, want them matched ignoring case", directory, table)
+}
+
+// AssertTablesPairIgnoringCase checks that the connector pairs bindings by table ignoring case: with the first binding
+// of the full.yaml sample in directory live and unmanaged after an import, declaring it with its table in another case
+// updates that live binding in place, without planning a move to a new table.
+func AssertTablesPairIgnoringCase[C, R any](test *testing.T, factory func() resource.Resource, connector builder.Connector, directory string) {
+	test.Helper()
+
+	name, spec, variant, table := caseVariant[C, R](test, directory)
+
+	codec, err := builder.NewMaterializationCodec[C, R](connector)
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	value, err := codec.Value(name, spec)
+
+	var live map[string]any
+
+	if err == nil {
+		live, err = codec.Document(value)
+	}
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	for _, binding := range catalog.Bindings(live) {
+		catalog.BindingResource(binding)[catalog.ResourceMetaKey] = map[string]any{"path": []any{table}}
+	}
+
+	entry := NewMaterialization[C, R](test, factory, connector, "")
+
+	entry.Backend.Live = live
+
+	state, _ := entry.importState(test, name)
+
+	spec.Bindings = []materialization.Binding[R]{variant}
+
+	published, warnings := entry.Apply(test, name, spec, state)
+
+	if bindings := catalog.Bindings(published); len(bindings) != 1 || !reflect.DeepEqual(catalog.BindingResourcePath(bindings[0]), []string{table}) {
+		test.Errorf("%s: published bindings = %v, want the live %q binding updated in place", directory, bindings, table)
+	}
+
+	for _, warning := range warnings {
+		if strings.HasPrefix(warning.Summary(), "Bindings materialize into new tables") {
+			test.Errorf("%s: plan warns %q, want a change of case kept in the same table", directory, warning.Summary())
 		}
 	}
 }

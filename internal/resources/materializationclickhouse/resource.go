@@ -7,10 +7,11 @@ import (
 )
 
 var connector builder.Connector = builder.Connector{
-	TypeName:      "materialization_clickhouse",
-	Image:         clickhouse.Image,
-	ConnectorName: clickhouse.ConnectorName,
-	Description:   "Materializes Estuary collections into ClickHouse tables, writing over the ClickHouse native protocol.",
+	TypeName:            "materialization_clickhouse",
+	Image:               clickhouse.Image,
+	ConnectorName:       clickhouse.ConnectorName,
+	Description:         "Materializes Estuary collections into ClickHouse tables, writing over the ClickHouse native protocol.",
+	CaseSensitiveTables: true,
 }
 
 // New returns the estuary_materialization_clickhouse resource.

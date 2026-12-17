@@ -160,7 +160,7 @@ Read-Only:
 
 Required:
 
-- `table` (String) ClickHouse table to materialize into. Changing it on an existing binding moves it to a new table, which the connector backfills from the start of the collection, leaving the old table in place.
+- `table` (String) ClickHouse table to materialize into. Case-sensitive, so Orders and orders are two tables. Changing it on an existing binding moves it to a new table, which the connector backfills from the start of the collection, leaving the old table in place.
 
 Optional:
 

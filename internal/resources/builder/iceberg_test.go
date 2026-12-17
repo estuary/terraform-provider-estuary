@@ -27,7 +27,7 @@ var s3IcebergConnector Connector = Connector{
 }
 
 func assertMaterializationSamplesRoundTrip[C, R any](test *testing.T, connector Connector, directory string) {
-	codec, err := newCodec[materializationDocument[C, R]](connector, materializationType[C, R]())
+	codec, err := newCodec[materializationDocument[C, R]](connector, materializationType[C, R](connector))
 
 	if err != nil {
 		test.Fatal(err)
@@ -71,7 +71,7 @@ func TestS3IcebergSamplesRoundTrip(test *testing.T) {
 func TestS3IcebergDeltaUpdatesKeepsOmission(test *testing.T) {
 	var explicitFalse bool = false
 
-	codec, err := newCodec[materializationDocument[s3iceberg.Config, s3iceberg.Resource]](s3IcebergConnector, materializationType[s3iceberg.Config, s3iceberg.Resource]())
+	codec, err := newCodec[materializationDocument[s3iceberg.Config, s3iceberg.Resource]](s3IcebergConnector, materializationType[s3iceberg.Config, s3iceberg.Resource](s3IcebergConnector))
 
 	if err != nil {
 		test.Fatal(err)

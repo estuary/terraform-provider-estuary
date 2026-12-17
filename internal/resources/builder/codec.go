@@ -27,9 +27,11 @@ type Connector struct {
 	// Description introduces the resource in its documentation.
 	Description string
 
-	// RotatesSecrets marks connectors rewriting their own encrypted secrets, such as OAuth tokens, whose live secrets
-	// changing isn't drift.
+	// RotatesSecrets marks connectors rewriting their own encrypted secrets, such as OAuth tokens, whose live secrets changing isn't drift.
 	RotatesSecrets bool
+
+	// CaseSensitiveTables marks materialization connectors whose table names are case-sensitive. Others match table names ignoring case.
+	CaseSensitiveTables bool
 }
 
 // Document is the Terraform shape of a catalog entry mapping to the catalog spec S.

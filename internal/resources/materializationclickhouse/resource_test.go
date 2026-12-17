@@ -1,8 +1,11 @@
 package materializationclickhouse
 
 import (
+	"reflect"
+	"slices"
 	"testing"
 
+	"github.com/estuary/terraform-provider-estuary/internal/catalog"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/materialization"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/materialization/clickhouse"
@@ -110,6 +113,74 @@ func TestClickHouseImportPlansNoChanges(test *testing.T) {
 	declared.Source = &materialization.Source{Capture: &sourceCapture}
 
 	entry.AssertAppliesWithoutPublishing(test, "acmeCo/warehouse", declared, state)
+}
+
+func TestClickHouseTablesDifferingInCaseAreTwoBindings(test *testing.T) {
+	var config clickhouse.Config = clickhouse.Config{
+		Address:     "123456789.us-east-1.aws.clickhouse.cloud:9440",
+		Database:    "analytics",
+		Credentials: clickhouse.Credentials{AuthType: clickhouse.AuthTypeUserPassword, Username: "flow_materialize"},
+	}
+
+	var spec builder.MaterializationSpec[clickhouse.Config, clickhouse.Resource] = clickHouseSpec(config,
+		materialization.Binding[clickhouse.Resource]{
+			Resource: clickhouse.Resource{Table: "orders"},
+			Source:   materialization.BindingSource{Name: "acmeCo/shop/orders"},
+		},
+		materialization.Binding[clickhouse.Resource]{
+			Resource: clickhouse.Resource{Table: "Orders"},
+			Source:   materialization.BindingSource{Name: "acmeCo/shop/orders"},
+		},
+	)
+
+	entry := resourcetest.NewMaterialization[clickhouse.Config, clickhouse.Resource](test, New, connector, clickHouseLive)
+
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/warehouse/materialize-clickhouse", false)
+
+	published, _ := entry.Apply(test, "acmeCo/warehouse", spec, state)
+
+	var tables []string
+
+	for _, binding := range catalog.Bindings(published) {
+		tables = append(tables, catalog.BindingResource(binding)["table"].(string))
+	}
+
+	slices.Sort(tables)
+
+	if want := []string{"Orders", "events", "orders"}; !slices.Equal(tables, want) {
+		test.Errorf("published tables = %v, want %v", tables, want)
+	}
+}
+
+func TestClickHouseDeclaredTableNeverTakesOverAnotherCase(test *testing.T) {
+	var config clickhouse.Config = clickhouse.Config{
+		Address:     "123456789.us-east-1.aws.clickhouse.cloud:9440",
+		Database:    "analytics",
+		Credentials: clickhouse.Credentials{AuthType: clickhouse.AuthTypeUserPassword, Username: "flow_materialize"},
+	}
+
+	var spec builder.MaterializationSpec[clickhouse.Config, clickhouse.Resource] = clickHouseSpec(config,
+		materialization.Binding[clickhouse.Resource]{
+			Resource: clickhouse.Resource{Table: "Orders"},
+			Source:   materialization.BindingSource{Name: "acmeCo/shop/orders"},
+		},
+	)
+
+	entry := resourcetest.NewMaterialization[clickhouse.Config, clickhouse.Resource](test, New, connector, clickHouseLive)
+
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/warehouse/materialize-clickhouse", false)
+
+	published, _ := entry.Apply(test, "acmeCo/warehouse", spec, state)
+
+	var paths [][]string
+
+	for _, binding := range catalog.Bindings(published) {
+		paths = append(paths, catalog.BindingResourcePath(binding))
+	}
+
+	if want := [][]string{{"orders"}, {"events"}, nil}; !reflect.DeepEqual(paths, want) {
+		test.Errorf("published resource paths = %v, want the live orders and events kept and Orders added", paths)
+	}
 }
 
 func TestClickHouseSecretsAreWriteOnly(test *testing.T) {

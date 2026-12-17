@@ -49,7 +49,7 @@ func publishMaterialization(ctx context.Context, backend catalog.Backend, name s
 
 // NewMaterialization returns the resource factory of a connector materialization.
 func NewMaterialization[C, R any](connector Connector) func() resource.Resource {
-	return newResource[materializationDocument[C, R], MaterializationSpec[C, R]](connector, materializationType[C, R]())
+	return newResource[materializationDocument[C, R], MaterializationSpec[C, R]](connector, materializationType[C, R](connector))
 }
 
 // materializationAddedBindings describes the bindings a source capture adds, which only get the source and target
@@ -72,7 +72,7 @@ var fieldsRecommendedPath *tftypes.AttributePath = tftypes.NewAttributePath().Wi
 // NewMaterializationCodec returns the codec of a materialization connector, converting its specs to and from the
 // Terraform values of its resource. The tests of the resource packages build their configurations with it.
 func NewMaterializationCodec[C, R any](connector Connector) (*Codec[materializationDocument[C, R], MaterializationSpec[C, R]], error) {
-	return newCodec[materializationDocument[C, R]](connector, materializationType[C, R]())
+	return newCodec[materializationDocument[C, R]](connector, materializationType[C, R](connector))
 }
 
 // materializationOmittedDefault reports an unlimited source.fields_recommended, Estuary's default, which live specs omit.
@@ -88,12 +88,13 @@ const movedTableNote string = " Changing it on an existing binding moves it to a
 
 // materializationType returns the materialization catalog type of config C and binding resource R, whose x-schema-name
 // field, if any, plans like the dashboard names it, defaulting to the C field tagged x-default-namespace.
-func materializationType[C, R any]() catalogType {
+func materializationType[C, R any](connector Connector) catalogType {
 	var tableKey string = taggedKey[R](catalog.CollectionNameField)
 	var schemaName string = translator.AttributeName(taggedKey[R](catalog.SchemaNameField))
 	var tableName string = translator.AttributeName(tableKey)
 	var namespaceName string = translator.AttributeName(taggedKey[C](catalog.DefaultNamespaceField))
-	var resourcePath resourcePath = materializationResourcePath(schemaName, tableName, namespaceName)
+	var caseSensitive bool = connector.CaseSensitiveTables
+	var resourcePath resourcePath = materializationResourcePath(schemaName, tableName, namespaceName, caseSensitive)
 	var err error
 
 	if schemaName != "" && namespaceName == "" {
@@ -124,15 +125,16 @@ func materializationType[C, R any]() catalogType {
 				return nil
 			}
 
-			return movedTables(schemaName, tableName, namespaceName, pairing)
+			return movedTables(schemaName, tableName, namespaceName, caseSensitive, pairing)
 		},
 		omittedDefault: materializationOmittedDefault,
 	}
 }
 
 // materializationResourcePath identifies materialization bindings by their schema-qualified table, see bindingTable,
-// ignoring case. While the schema is unknown, as the plan fills in an omitted one, the table is the partial key.
-func materializationResourcePath(schemaName string, tableName string, namespaceName string) resourcePath {
+// ignoring case unless caseSensitive. While the schema is unknown, as the plan fills in an omitted one, the table is the
+// partial key.
+func materializationResourcePath(schemaName string, tableName string, namespaceName string, caseSensitive bool) resourcePath {
 	if tableName == "" {
 		return resourcePath{}
 	}
@@ -146,6 +148,10 @@ func materializationResourcePath(schemaName string, tableName string, namespaceN
 			}
 
 			qualified, _ := bindingTable(schemaName, tableName, namespaceName, entry, binding)
+
+			if caseSensitive {
+				return qualified, table
+			}
 
 			return strings.ToLower(qualified), strings.ToLower(table)
 		},
@@ -294,8 +300,8 @@ func planBindingSchemas(schemaName string, plan tftypes.Value, config tftypes.Va
 }
 
 // movedTables lists the planned bindings whose table differs from their live one, see bindingPairing, as
-// "collection: old -> new" lines. Names differing only in case are the same table.
-func movedTables(schemaName string, tableName string, namespaceName string, pairing bindingPairing) []string {
+// "collection: old -> new" lines. Names differing only in case are the same table unless caseSensitive.
+func movedTables(schemaName string, tableName string, namespaceName string, caseSensitive bool, pairing bindingPairing) []string {
 	var moved []string
 	var plan tftypes.Value = pairing.plan
 	var planned []tftypes.Value = pairing.planned.values
@@ -316,7 +322,7 @@ func movedTables(schemaName string, tableName string, namespaceName string, pair
 		previous, isRead := bindingTable(schemaName, tableName, namespaceName, live, liveBindings[index])
 		current, isKnown := bindingTable(schemaName, tableName, namespaceName, plan, binding)
 
-		if isRead && isKnown && !strings.EqualFold(previous, current) {
+		if isRead && isKnown && previous != current && (caseSensitive || !strings.EqualFold(previous, current)) {
 			moved = append(moved, collection+": "+previous+" -> "+current)
 		}
 	}
@@ -403,7 +409,7 @@ func defaultBindingFields(fieldsType tftypes.Type) (tftypes.Value, error) {
 // NewMaterializationFromDocument returns the resource factory of a non-connector materialization, such as Dekaf. C and
 // R are its config and resource, whose tags drive the materialization behaviors.
 func NewMaterializationFromDocument[D Document[D, S], S catalog.MaterializationSpec, C, R any](connector Connector) func() resource.Resource {
-	return newResource[D, S](connector, materializationType[C, R]())
+	return newResource[D, S](connector, materializationType[C, R](connector))
 }
 
 // Spec returns the materialization catalog name and spec, nesting image and config under endpoint.connector.

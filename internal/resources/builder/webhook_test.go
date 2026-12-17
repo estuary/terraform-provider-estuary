@@ -38,7 +38,7 @@ func TestWebhookSamplesRoundTrip(test *testing.T) {
 func TestWebhookHeaderValuesAreWriteOnly(test *testing.T) {
 	var spec MaterializationSpec[webhook.Config, webhook.Resource] = spectest.DecodeMaterializations[MaterializationSpec[webhook.Config, webhook.Resource]](test, "../../catalog/materialization/webhook/testdata/full.yaml")["acmeCo/analytics/materialize-webhook"]
 
-	codec, err := newCodec[materializationDocument[webhook.Config, webhook.Resource]](webhookConnector, materializationType[webhook.Config, webhook.Resource]())
+	codec, err := newCodec[materializationDocument[webhook.Config, webhook.Resource]](webhookConnector, materializationType[webhook.Config, webhook.Resource](webhookConnector))
 
 	if err != nil {
 		test.Fatal(err)
@@ -108,7 +108,7 @@ func TestWebhookHeaderValuesAreWriteOnly(test *testing.T) {
 }
 
 func TestWebhookURLsForbidCredentials(test *testing.T) {
-	codec, err := newCodec[materializationDocument[webhook.Config, webhook.Resource]](webhookConnector, materializationType[webhook.Config, webhook.Resource]())
+	codec, err := newCodec[materializationDocument[webhook.Config, webhook.Resource]](webhookConnector, materializationType[webhook.Config, webhook.Resource](webhookConnector))
 
 	if err != nil {
 		test.Fatal(err)

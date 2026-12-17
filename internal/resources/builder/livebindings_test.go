@@ -15,7 +15,7 @@ import (
 func TestResourcesHaveNoLiveBindings(test *testing.T) {
 	entry := newTestCaptureEntry(&testBackend{})
 
-	codec, err := newCodec[materializationDocument[testConfig, testResource], MaterializationSpec[testConfig, testResource]](testNamedConnector, materializationType[testConfig, testResource]())
+	codec, err := newCodec[materializationDocument[testConfig, testResource], MaterializationSpec[testConfig, testResource]](testNamedConnector, materializationType[testConfig, testResource](testNamedConnector))
 
 	if err != nil {
 		test.Fatal(err)

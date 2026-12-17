@@ -138,6 +138,14 @@ func TestDatabricksSamplesRoundTrip(test *testing.T) {
 	resourcetest.AssertMaterializationSamplesRoundTrip[databricks.Config, databricks.Resource](test, connector, "../../catalog/materialization/databricks/testdata")
 }
 
+func TestDatabricksTablesMatchIgnoringCase(test *testing.T) {
+	resourcetest.AssertTablesMatchIgnoringCase[databricks.Config, databricks.Resource](test, New, connector, "../../catalog/materialization/databricks/testdata")
+}
+
+func TestDatabricksTablesPairIgnoringCase(test *testing.T) {
+	resourcetest.AssertTablesPairIgnoringCase[databricks.Config, databricks.Resource](test, New, connector, "../../catalog/materialization/databricks/testdata")
+}
+
 func TestDatabricksImportPlansNoChanges(test *testing.T) {
 	var sourceCapture string = "acmeCo/shop/source-postgres"
 	var config databricks.Config = databricks.Config{

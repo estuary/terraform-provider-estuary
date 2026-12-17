@@ -1,0 +1,44 @@
+materializations:
+  acmeCo/analytics/materialize-clickhouse:
+    endpoint:
+      connector:
+        image: ghcr.io/estuary/materialize-clickhouse:v1
+        config:
+          address: 123456789.us-east-1.aws.clickhouse.cloud:9440
+          database: acmeCo_analytics
+          hardDelete: true
+          credentials:
+            auth_type: user_password
+            username: flow_materialize
+            password: <password>
+          syncSchedule:
+            syncFrequency: 5m
+            timezone: America/New_York
+            fastSyncStartTime: "09:00"
+            fastSyncStopTime: "17:00"
+            fastSyncEnabledDays: M-F
+          advanced:
+            sslmode: verify-full
+            feature_flags: no_inferred_deletes
+            no_flow_document: true
+    bindings:
+      - resource:
+          table: orders
+        source: acmeCo/orders
+        fields:
+          recommended: true
+
+      - resource:
+          table: customers
+          partition_by: toYYYYMM(flow_published_at)
+        source: acmeCo/customers
+
+      - resource:
+          table: events
+          delta_updates: true
+          partition_by: toDate(flow_published_at)
+        source: acmeCo/events
+        fields:
+          recommended: true
+          exclude:
+            - payload

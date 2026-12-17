@@ -65,7 +65,7 @@ func (testDekafDocument) FromSpec(name string, spec testDekafSpec) testDekafDocu
 func TestMaterializationCodecSchema(test *testing.T) {
 	var ctx context.Context = context.Background()
 
-	codec, err := newCodec[materializationDocument[testConfig, testResource]](testConnector, materializationType[testConfig, testResource]())
+	codec, err := newCodec[materializationDocument[testConfig, testResource]](testConnector, materializationType[testConfig, testResource](testConnector))
 
 	if err != nil {
 		test.Fatal(err)
@@ -126,7 +126,7 @@ func TestMaterializationCodecSchema(test *testing.T) {
 func TestMaterializationCodecRoundTrip(test *testing.T) {
 	var capture string = "acmeCo/source-postgres"
 
-	codec, err := newCodec[materializationDocument[testConfig, testResource]](testConnector, materializationType[testConfig, testResource]())
+	codec, err := newCodec[materializationDocument[testConfig, testResource]](testConnector, materializationType[testConfig, testResource](testConnector))
 
 	if err != nil {
 		test.Fatal(err)
@@ -230,7 +230,7 @@ func TestMaterializationFromDocument(test *testing.T) {
 		},
 	}
 
-	codec, err := newCodec[testDekafDocument](connector, materializationType[testConfig, testTopic]())
+	codec, err := newCodec[testDekafDocument](connector, materializationType[testConfig, testTopic](connector))
 
 	if err != nil {
 		test.Fatal(err)
@@ -266,7 +266,9 @@ func TestMaterializationFromDocument(test *testing.T) {
 }
 
 func TestNewCodecRequiresConnectorImage(test *testing.T) {
-	if _, err := newCodec[materializationDocument[testConfig, testResource]](Connector{TypeName: "materialization_test"}, materializationType[testConfig, testResource]()); err == nil {
+	var connector Connector = Connector{TypeName: "materialization_test"}
+
+	if _, err := newCodec[materializationDocument[testConfig, testResource]](connector, materializationType[testConfig, testResource](connector)); err == nil {
 		test.Error("newCodec accepted a connector without a default image")
 	}
 }
@@ -1139,6 +1141,16 @@ func TestWarnMovedTables(test *testing.T) {
 	if diagnostics := entry.warnMovedTables(testPairing(test, entry.catalogType.resourcePath, plan, live, func() (tftypes.Value, bool) { return tftypes.Value{}, false })); len(diagnostics) != 0 {
 		test.Errorf("diagnostics with an unreadable live spec = %v, want none", diagnostics)
 	}
+
+	var caseSensitiveConnector Connector = testNamedConnector
+
+	caseSensitiveConnector.CaseSensitiveTables = true
+
+	var caseSensitive catalogType = materializationType[testWarehouseConfig, testWarehouseResource](caseSensitiveConnector)
+
+	if moved := caseSensitive.movedTables(testPairing(test, caseSensitive.resourcePath, plan, live, readLive)); len(moved) != 3 || !slices.Contains(moved, "acmeCo/sales/carts: raw.carts -> RAW.CARTS") {
+		test.Errorf("case-sensitive moved = %q, want orders, users and carts, whose case change is another table", moved)
+	}
 }
 
 func TestValidateDuplicateResources(test *testing.T) {
@@ -1213,14 +1225,24 @@ func TestValidateDuplicateResources(test *testing.T) {
 			}
 		}
 	}
+
+	var caseSensitiveConnector Connector = testNamedConnector
+
+	caseSensitiveConnector.CaseSensitiveTables = true
+
+	caseSensitive := NewMaterialization[testWarehouseConfig, testWarehouseResource](caseSensitiveConnector)().(*entryResource[materializationDocument[testWarehouseConfig, testWarehouseResource], MaterializationSpec[testWarehouseConfig, testWarehouseResource]])
+
+	if diagnostics := caseSensitive.validateDuplicateResources(expectations["names differing only in case"].plan); len(diagnostics) != 0 {
+		test.Errorf("case-sensitive diagnostics = %v, want none, as raw.orders and RAW.ORDERS are two tables", diagnostics)
+	}
 }
 
 func TestSchemaNameRequiresDefaultNamespace(test *testing.T) {
-	if _, err := newCodec[materializationDocument[testConfig, testSchemaResource]](testNamedConnector, materializationType[testConfig, testSchemaResource]()); err == nil || !strings.Contains(err.Error(), "x-default-namespace") {
+	if _, err := newCodec[materializationDocument[testConfig, testSchemaResource]](testNamedConnector, materializationType[testConfig, testSchemaResource](testNamedConnector)); err == nil || !strings.Contains(err.Error(), "x-default-namespace") {
 		test.Errorf("codec of a schema resource without a default namespace config = %v, want an x-default-namespace error", err)
 	}
 
-	if _, err := newCodec[materializationDocument[testWarehouseConfig, testSchemaResource]](testNamedConnector, materializationType[testWarehouseConfig, testSchemaResource]()); err != nil {
+	if _, err := newCodec[materializationDocument[testWarehouseConfig, testSchemaResource]](testNamedConnector, materializationType[testWarehouseConfig, testSchemaResource](testNamedConnector)); err != nil {
 		test.Errorf("codec of a schema resource with a default namespace config: %v", err)
 	}
 }

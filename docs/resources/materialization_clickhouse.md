@@ -203,7 +203,7 @@ Required:
 Optional:
 
 - `advanced` (Attributes) Options for advanced users, rarely needed. (see [below for nested schema](#nestedatt--config--advanced))
-- `hard_delete` (Boolean) Deletes rows from the destination when they're deleted in the source. Otherwise _meta/op marks deleted rows (soft delete). Defaults to false. Standard-updates tables then need an _is_deleted column and a ReplacingMergeTree engine using it, which the connector sets only when it creates a table. Enabling it on existing tables requires a backfill, which re-creates them: in the same change, set or raise backfill.trigger of each standard-updates binding, or the materialization's, or the connector fails to start.
+- `hard_delete` (Boolean) Deletes rows from the destination when they're deleted in the source. Otherwise _meta/op marks deleted rows (soft delete). Defaults to false. Standard-updates tables then need an _is_deleted column and a ReplacingMergeTree engine using it, which the connector sets only when it creates a table. Enabling it on existing tables requires re-creating them, or the connector fails to start.
 - `sync_schedule` (Attributes) Schedule of the materialization transactions. (see [below for nested schema](#nestedatt--config--sync_schedule))
 
 <a id="nestedatt--config--credentials"></a>

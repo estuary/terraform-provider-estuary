@@ -29,6 +29,8 @@ This resource materializes Estuary collections into Google BigQuery tables. The 
 
 The first example uses a service account key. Each sync merges orders into `analytics.orders` and appends changes to `history.orders`. The history table uses the order's `created_at` timestamp for daily partitions.
 
+When the same collection feeds identically named tables in different datasets, set `dataset` on both bindings. This lets Terraform record both resource paths on the first apply. Otherwise the default dataset's path can stay empty until the next refresh.
+
 ```hcl
 variable "bigquery_credentials_json" {
   type      = string
@@ -61,7 +63,7 @@ resource "estuary_materialization_bigquery" "warehouse" {
   bindings = [
     {
       source   = "acmeCo/shop/orders"
-      resource = { table = "orders" }
+      resource = { table = "orders", dataset = "analytics" }
     },
     {
       source = "acmeCo/shop/orders"

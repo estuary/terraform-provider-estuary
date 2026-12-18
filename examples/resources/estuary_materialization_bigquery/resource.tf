@@ -29,7 +29,7 @@ resource "estuary_materialization_bigquery" "warehouse" {
   bindings = [
     {
       source   = "acmeCo/shop/orders"
-      resource = { table = "orders" }
+      resource = { table = "orders", dataset = "analytics" }
     },
     {
       source = "acmeCo/shop/orders"

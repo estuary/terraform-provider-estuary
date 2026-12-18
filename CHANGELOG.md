@@ -6,6 +6,7 @@ User-facing changes to the Estuary Terraform provider, newest first. Each releas
 
 FEATURES:
 
+* **New Resource:** `estuary_materialization_bigquery`
 * **New Resource:** `estuary_materialization_clickhouse`
 
 ## 0.1.2 (December 4, 2026)

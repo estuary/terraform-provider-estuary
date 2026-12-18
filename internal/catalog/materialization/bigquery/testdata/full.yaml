@@ -1,0 +1,48 @@
+materializations:
+  acmeCo/analytics/materialize-bigquery:
+    endpoint:
+      connector:
+        image: ghcr.io/estuary/materialize-bigquery:v3
+        config:
+          project_id: acmeco-data
+          region: us-central1
+          dataset: analytics
+          bucket: acmeco-staging
+          bucket_path: estuary/analytics
+          billing_project_id: acmeco-billing
+          hardDelete: true
+          credentials:
+            auth_type: CredentialsJSON
+            credentials_json: '{"type":"service_account","private_key":"<key>"}'
+          syncSchedule:
+            syncFrequency: 15m
+            timezone: America/Chicago
+            fastSyncStartTime: "09:00"
+            fastSyncStopTime: "17:00"
+            fastSyncEnabledDays: M-F
+          dbt_job_trigger:
+            job_id: "12345"
+            account_id: "67890"
+            api_key: <dbt-api-key>
+            access_url: https://cloud.getdbt.com
+            cause: Estuary
+            mode: skip
+            interval: 1h
+          advanced:
+            disableFieldTruncation: true
+            no_flow_document: true
+            feature_flags: no_inferred_deletes
+    bindings:
+      - resource:
+          table: orders
+        source: acmeCo/shop/orders
+      - resource:
+          table: orders
+          dataset: history
+          delta_updates: true
+          partition_by: DATE(created_at)
+        source: acmeCo/shop/orders
+        fields:
+          recommended: true
+          require:
+            created_at: {}

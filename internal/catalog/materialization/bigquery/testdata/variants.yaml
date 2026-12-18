@@ -1,0 +1,38 @@
+materializations:
+  acmeCo/bigquery/gcp-iam:
+    endpoint:
+      connector:
+        image: ghcr.io/estuary/materialize-bigquery:v3
+        config:
+          project_id: acmeco-data
+          region: US
+          dataset: raw
+          bucket: acmeco-raw-staging
+          credentials:
+            auth_type: GCPIAM
+            gcp_service_account_to_impersonate: loader@acmeco-data.iam.gserviceaccount.com
+            gcp_workload_identity_pool_audience: //iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/acmeco/providers/estuary
+    source:
+      capture: acmeCo/shop/source-postgres
+    targetNaming:
+      strategy: singleSchema
+      schema: raw
+    bindings:
+      - resource:
+          table: customers
+          dataset: raw
+        source: acmeCo/shop/customers
+  acmeCo/bigquery/legacy:
+    endpoint:
+      connector:
+        image: ghcr.io/estuary/materialize-bigquery:v3
+        config:
+          project_id: acmeco-data
+          region: US
+          dataset: legacy
+          bucket: acmeco-legacy-staging
+          credentials_json: '{"type":"service_account","private_key":"<key>"}'
+    bindings:
+      - resource:
+          table: users
+        source: acmeCo/shop/users

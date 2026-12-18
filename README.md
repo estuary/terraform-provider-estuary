@@ -93,6 +93,7 @@ Connectors configured the same way share one page, with examples and every attri
 | [Apache Iceberg](internal/resources/materializationiceberg/README.md) | `estuary_materialization_iceberg` |
 | [Apache Iceberg Tables in Amazon S3 (delta updates)](internal/resources/materializations3iceberg/README.md) | `estuary_materialization_s3_iceberg` |
 | [Apache Kafka](internal/resources/materializationkafka/README.md) | `estuary_materialization_kafka` |
+| [BigQuery](internal/resources/materializationbigquery/README.md) | `estuary_materialization_bigquery` |
 | [ClickHouse](internal/resources/materializationclickhouse/README.md) | `estuary_materialization_clickhouse` |
 | [Databricks](internal/resources/materializationdatabricks/README.md) | `estuary_materialization_databricks` |
 | [Dekaf](internal/resources/materializationdekaf/README.md) | `estuary_materialization_dekaf_generic`, `estuary_materialization_dekaf_bytewax`, `estuary_materialization_dekaf_clickhouse`, `estuary_materialization_dekaf_imply_polaris`, `estuary_materialization_dekaf_materialize`, `estuary_materialization_dekaf_risingwave`, `estuary_materialization_dekaf_singlestore`, `estuary_materialization_dekaf_startree`, `estuary_materialization_dekaf_tinybird` |

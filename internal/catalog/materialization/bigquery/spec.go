@@ -25,7 +25,7 @@ var AuthTypes = []AuthType{AuthTypeCredentialsJSON, AuthTypeGCPIAM}
 // Credentials holds a service account key or a workload identity configuration.
 type Credentials struct {
 	AuthType                        AuthType `yaml:"auth_type" enum:"CredentialsJSON,GCPIAM" description:"Use 'CredentialsJSON' for a service account key or 'GCPIAM' for Workload Identity Federation."`
-	CredentialsJSON                 string   `yaml:"credentials_json,omitempty" description:"Service account key as a JSON string for 'CredentialsJSON'. Write-only."`
+	CredentialsJSON                 string   `yaml:"credentials_json,omitempty" description:"Service account key as a JSON string for 'CredentialsJSON'. Required on creation and when republishing the endpoint. Write-only."`
 	GCPServiceAccountToImpersonate  string   `yaml:"gcp_service_account_to_impersonate,omitempty" description:"Email of the service account to impersonate with 'GCPIAM'."`
 	GCPWorkloadIdentityPoolAudience string   `yaml:"gcp_workload_identity_pool_audience,omitempty" description:"Audience for 'GCPIAM', in the form //iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/<pool>/providers/<provider>."`
 }
@@ -46,8 +46,7 @@ type Config struct {
 	BucketPath       string                         `yaml:"bucket_path,omitempty" description:"Object name prefix within the staging bucket."`
 	BillingProjectID string                         `yaml:"billing_project_id,omitempty" description:"Google Cloud project billed for BigQuery jobs. Defaults to project_id."`
 	HardDelete       bool                           `yaml:"hardDelete,omitempty" description:"Deletes rows when the source deletes them. By default, the _meta/op column marks deleted rows."`
-	Credentials      *Credentials                   `yaml:"credentials,omitempty" description:"Google Cloud authentication. Required unless the materialization uses the legacy credentials_json field."`
-	CredentialsJSON  string                         `yaml:"credentials_json,omitempty" description:"Legacy service account JSON for existing materializations. Ignored when credentials is set. Write-only."`
+	Credentials      Credentials                    `yaml:"credentials" description:"Google Cloud authentication. For a legacy task with a top-level service account key, supply the key in credentials.credentials_json on the first apply."`
 	SyncSchedule     *materialization.SyncSchedule  `yaml:"syncSchedule,omitempty" description:"When and how often transactions run."`
 	DBTJobTrigger    *materialization.DBTJobTrigger `yaml:"dbt_job_trigger,omitempty" description:"Triggers a dbt Cloud job when new data is materialized."`
 	Advanced         *Advanced                      `yaml:"advanced,omitempty" description:"Advanced connector options."`

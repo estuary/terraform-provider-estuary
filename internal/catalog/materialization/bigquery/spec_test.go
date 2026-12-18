@@ -13,8 +13,7 @@ func TestSpec(test *testing.T) {
 }
 
 func TestSchemaConformance(test *testing.T) {
-	// The connector still accepts top-level credentials_json on existing tasks.
-	spectest.AssertConformsToSchema[Config, Resource](test, "credentials_json")
+	spectest.AssertConformsToSchema[Config, Resource](test)
 }
 
 func TestEnumTagsMatchLists(test *testing.T) {
@@ -33,7 +32,7 @@ func TestSampleFullSpec(test *testing.T) {
 		test.Error("unexpected staging or hard delete settings")
 	}
 
-	if config.Credentials == nil || config.Credentials.AuthType != AuthTypeCredentialsJSON || !json.Valid([]byte(config.Credentials.CredentialsJSON)) || config.CredentialsJSON != "" {
+	if config.Credentials.AuthType != AuthTypeCredentialsJSON || !json.Valid([]byte(config.Credentials.CredentialsJSON)) {
 		test.Error("expected a JSON key under credentials only")
 	}
 
@@ -51,10 +50,9 @@ func TestSampleFullSpec(test *testing.T) {
 	})
 }
 
-func TestSampleAuthVariants(test *testing.T) {
+func TestSampleGCPIAM(test *testing.T) {
 	specs := spectest.DecodeMaterializations[Spec](test, "testdata/variants.yaml")
 	iam := specs["acmeCo/bigquery/gcp-iam"].Endpoint.Connector.Config
-	legacy := specs["acmeCo/bigquery/legacy"].Endpoint.Connector.Config
 
 	want := Credentials{
 		AuthType:                        AuthTypeGCPIAM,
@@ -62,11 +60,7 @@ func TestSampleAuthVariants(test *testing.T) {
 		GCPWorkloadIdentityPoolAudience: "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/acmeco/providers/estuary",
 	}
 
-	if iam.Credentials == nil || *iam.Credentials != want || iam.CredentialsJSON != "" {
+	if iam.Credentials != want {
 		test.Error("expected IAM credentials without a service account key")
-	}
-
-	if legacy.Credentials != nil || !json.Valid([]byte(legacy.CredentialsJSON)) {
-		test.Error("expected a legacy top-level JSON key only")
 	}
 }

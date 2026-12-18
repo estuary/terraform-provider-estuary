@@ -188,6 +188,7 @@ Optional:
 Required:
 
 - `bucket` (String) Cloud Storage bucket name for staging data, without the gs:// prefix.
+- `credentials` (Attributes) Google Cloud authentication. For a legacy task with a top-level service account key, supply the key in credentials.credentials_json on the first apply. (see [below for nested schema](#nestedatt--config--credentials))
 - `dataset` (String) Default BigQuery dataset for tables whose bindings omit dataset.
 - `project_id` (String) Google Cloud project ID that owns the BigQuery dataset.
 - `region` (String) Location shared by the staging bucket and every dataset used by this materialization.
@@ -197,25 +198,9 @@ Optional:
 - `advanced` (Attributes) Advanced connector options. (see [below for nested schema](#nestedatt--config--advanced))
 - `billing_project_id` (String) Google Cloud project billed for BigQuery jobs. Defaults to project_id.
 - `bucket_path` (String) Object name prefix within the staging bucket.
-- `credentials` (Attributes) Google Cloud authentication. Required unless the materialization uses the legacy credentials_json field. (see [below for nested schema](#nestedatt--config--credentials))
-- `credentials_json` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Legacy service account JSON for existing materializations. Ignored when credentials is set. Write-only.
 - `dbt_job_trigger` (Attributes) Triggers a dbt Cloud job when new data is materialized. (see [below for nested schema](#nestedatt--config--dbt_job_trigger))
 - `hard_delete` (Boolean) Deletes rows when the source deletes them. By default, the _meta/op column marks deleted rows.
 - `sync_schedule` (Attributes) When and how often transactions run. (see [below for nested schema](#nestedatt--config--sync_schedule))
-
-Read-Only:
-
-- `credentials_json_hash` (String, Sensitive) Salted hash of credentials_json, detecting its changes without storing it.
-
-<a id="nestedatt--config--advanced"></a>
-### Nested Schema for `config.advanced`
-
-Optional:
-
-- `disable_field_truncation` (Boolean) Disables field truncation. Very large values or deeply nested documents may then cause errors.
-- `feature_flags` (String) Experimental connector settings. Change these only as directed by Estuary support.
-- `no_flow_document` (Boolean) Stops requiring the flow_document field in bindings with standard updates. Defaults to false.
-
 
 <a id="nestedatt--config--credentials"></a>
 ### Nested Schema for `config.credentials`
@@ -226,13 +211,23 @@ Required:
 
 Optional:
 
-- `credentials_json` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Service account key as a JSON string for 'CredentialsJSON'. Write-only.
+- `credentials_json` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Service account key as a JSON string for 'CredentialsJSON'. Required on creation and when republishing the endpoint. Write-only.
 - `gcp_service_account_to_impersonate` (String) Email of the service account to impersonate with 'GCPIAM'.
 - `gcp_workload_identity_pool_audience` (String) Audience for 'GCPIAM', in the form //iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/<pool>/providers/<provider>.
 
 Read-Only:
 
 - `credentials_json_hash` (String, Sensitive) Salted hash of credentials_json, detecting its changes without storing it.
+
+
+<a id="nestedatt--config--advanced"></a>
+### Nested Schema for `config.advanced`
+
+Optional:
+
+- `disable_field_truncation` (Boolean) Disables field truncation. Very large values or deeply nested documents may then cause errors.
+- `feature_flags` (String) Experimental connector settings. Change these only as directed by Estuary support.
+- `no_flow_document` (Boolean) Stops requiring the flow_document field in bindings with standard updates. Defaults to false.
 
 
 <a id="nestedatt--config--dbt_job_trigger"></a>

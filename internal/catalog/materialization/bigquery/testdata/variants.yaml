@@ -22,17 +22,3 @@ materializations:
           table: customers
           dataset: raw
         source: acmeCo/shop/customers
-  acmeCo/bigquery/legacy:
-    endpoint:
-      connector:
-        image: ghcr.io/estuary/materialize-bigquery:v3
-        config:
-          project_id: acmeco-data
-          region: US
-          dataset: legacy
-          bucket: acmeco-legacy-staging
-          credentials_json: '{"type":"service_account","private_key":"<key>"}'
-    bindings:
-      - resource:
-          table: users
-        source: acmeCo/shop/users

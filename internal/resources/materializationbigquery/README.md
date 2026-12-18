@@ -122,7 +122,7 @@ resource "estuary_materialization_bigquery" "raw" {
 ```
 
 > [!NOTE]
-> The service account JSON and dbt API key are [write-only](../../../docs/guides/secrets.md). Terraform stores a salted hash of each value to detect changes. On import, omit the service account key to keep the one stored in Estuary.
+> The service account JSON and dbt API key are [write-only](../../../docs/guides/secrets.md). Terraform stores a salted hash of each value to detect changes.
 
 ## Attributes
 
@@ -176,9 +176,7 @@ resource "estuary_materialization_bigquery" "raw" {
 | `bucket_path` | String | No | Object name prefix within the staging bucket. |
 | `billing_project_id` | String | No | Project billed for BigQuery jobs. Defaults to `project_id`. |
 | `hard_delete` | Bool | No | Deletes rows when the source deletes them. By default, the `_meta/op` column marks deleted rows. |
-| `credentials` | Object | Unless using legacy credentials | Google Cloud authentication. See [`config.credentials`](#configcredentials). |
-| `credentials_json` | String | No | Legacy service account JSON. The connector ignores it when `credentials` is set. Write-only. |
-| `credentials_json_hash` | String | Read-only | Salted hash of the legacy service account JSON. |
+| `credentials` | Object | Yes | Google Cloud authentication. See [`config.credentials`](#configcredentials). |
 | `sync_schedule` | Object | No | When and how often transactions run. See [`config.sync_schedule`](#configsync_schedule). |
 | `dbt_job_trigger` | Object | No | Triggers a dbt Cloud job when new data is materialized. See [`config.dbt_job_trigger`](#configdbt_job_trigger). |
 | `advanced` | Object | No | Options for advanced users, rarely needed. See [`config.advanced`](#configadvanced). |
@@ -192,6 +190,10 @@ resource "estuary_materialization_bigquery" "raw" {
 | `credentials_json_hash` | String | Read-only | Salted hash of the service account JSON. |
 | `gcp_service_account_to_impersonate` | String | With `GCPIAM` | Email of the service account to impersonate. |
 | `gcp_workload_identity_pool_audience` | String | With `GCPIAM` | Audience of the workload identity pool provider, as shown in the second example. |
+
+For `CredentialsJSON`, supply the key when creating a materialization or changing its endpoint. If an imported task already uses `config.credentials`, you can omit the key while keeping the endpoint unchanged.
+
+For an older task with a top-level `credentials_json` key, set `config.credentials.auth_type = "CredentialsJSON"` and supply the key again in `config.credentials.credentials_json` on the first apply. Terraform cannot read the encrypted key to move it. The first example shows the required structure.
 
 ### `config.sync_schedule`
 

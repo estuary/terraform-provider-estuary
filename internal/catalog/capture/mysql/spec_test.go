@@ -40,17 +40,18 @@ func TestSampleAuthVariants(test *testing.T) {
 	var specs map[string]Spec = spectest.DecodeCaptures[Spec](test, "testdata/variants.yaml")
 
 	expectations := map[string]struct {
-		authType  auth.DatabaseAuthType
-		sshTunnel bool
+		authType     auth.DatabaseAuthType
+		sshTunnel    bool
+		skipHostKeys bool
 	}{
-		"acmeCo/aurora/mysql-password":   {auth.DatabaseAuthTypeUserPassword, false},
-		"acmeCo/aurora/mysql-iam":        {auth.DatabaseAuthTypeAWSIAM, false},
-		"acmeCo/aurora/mysql-ssh-tunnel": {auth.DatabaseAuthTypeUserPassword, true},
-		"acmeCo/aurora/mysql-gcp-iam":    {auth.DatabaseAuthTypeGCPIAM, false},
-		"acmeCo/aurora/mysql-azure-iam":  {auth.DatabaseAuthTypeAzureIAM, false},
-		"acmeCo/rds/mysql-password":      {auth.DatabaseAuthTypeUserPassword, false},
-		"acmeCo/rds/mysql-iam":           {auth.DatabaseAuthTypeAWSIAM, false},
-		"acmeCo/rds/mysql-ssh-tunnel":    {auth.DatabaseAuthTypeUserPassword, true},
+		"acmeCo/aurora/mysql-password":   {auth.DatabaseAuthTypeUserPassword, false, false},
+		"acmeCo/aurora/mysql-iam":        {auth.DatabaseAuthTypeAWSIAM, false, false},
+		"acmeCo/aurora/mysql-ssh-tunnel": {auth.DatabaseAuthTypeUserPassword, true, false},
+		"acmeCo/aurora/mysql-gcp-iam":    {auth.DatabaseAuthTypeGCPIAM, false, false},
+		"acmeCo/aurora/mysql-azure-iam":  {auth.DatabaseAuthTypeAzureIAM, false, false},
+		"acmeCo/rds/mysql-password":      {auth.DatabaseAuthTypeUserPassword, false, false},
+		"acmeCo/rds/mysql-iam":           {auth.DatabaseAuthTypeAWSIAM, false, false},
+		"acmeCo/rds/mysql-ssh-tunnel":    {auth.DatabaseAuthTypeUserPassword, true, true},
 	}
 
 	for name, expected := range expectations {
@@ -71,6 +72,10 @@ func TestSampleAuthVariants(test *testing.T) {
 
 			if (config.NetworkTunnel != nil) != expected.sshTunnel {
 				test.Errorf("networkTunnel = %+v, want present = %v", config.NetworkTunnel, expected.sshTunnel)
+			}
+
+			if config.NetworkTunnel != nil && config.NetworkTunnel.SSHForwarding.SkipHostKeyVerification != expected.skipHostKeys {
+				test.Errorf("skipHostKeyVerification = %v, want %v", config.NetworkTunnel.SSHForwarding.SkipHostKeyVerification, expected.skipHostKeys)
 			}
 
 			if config.Password != "" {
@@ -213,6 +218,25 @@ func TestUnknownKeysAreRejected(test *testing.T) {
 									user: flow_capture
 									advanced:
 										publicationName: flow_publication
+						bindings: []
+			`,
+		},
+		"aws_rds_endpoint is a PostgreSQL capture field": {
+			Key: "aws_rds_endpoint",
+			Content: `
+				captures:
+					acmeCo/rds/rds-endpoint:
+						endpoint:
+							connector:
+								image: ghcr.io/estuary/source-amazon-rds-mysql:v3
+								config:
+									address: estuary-nlb-123456789.elb.us-east-1.amazonaws.com:3306
+									user: flow_capture
+									credentials:
+										auth_type: AWSIAM
+										aws_region: us-east-1
+										aws_role_arn: arn:aws:iam::123456789012:role/estuary-rds-capture
+										aws_rds_endpoint: my-instance.123456789.us-east-1.rds.amazonaws.com
 						bindings: []
 			`,
 		},

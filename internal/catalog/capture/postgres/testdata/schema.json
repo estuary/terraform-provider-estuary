@@ -161,13 +161,17 @@
             "type": "object"
           },
           {
-            "$id": "https://github.com/estuary/connectors/go/auth/iam/aws-config",
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "properties": {
               "auth_type": {
                 "const": "AWSIAM",
                 "default": "AWSIAM",
                 "order": 0,
+                "type": "string"
+              },
+              "aws_rds_endpoint": {
+                "description": "The host or host:port of your RDS or Aurora endpoint. The connector generates its authentication tokens for this endpoint. Only needed when Server Address points at something in front of the database such as a PrivateLink endpoint or a load balancer. Defaults to Server Address.",
+                "title": "RDS Endpoint",
                 "type": "string"
               },
               "aws_region": {
@@ -422,11 +426,10 @@
                 "type": "string"
               },
               "skipHostKeyVerification": {
-                "description": "Connect without verifying the SSH server's host key.",
+                "description": "Connect without verifying the SSH server's host key. This leaves the task open to man-in-the-middle attacks.",
                 "nonsensitive": true,
                 "title": "Skip Host Key Verification",
-                "type": "boolean",
-                "x-hidden-field": true
+                "type": "boolean"
               },
               "sshEndpoint": {
                 "description": "Endpoint of the remote SSH server that supports tunneling (in the form of ssh://user@hostname[:port])",

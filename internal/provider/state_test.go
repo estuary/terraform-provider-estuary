@@ -164,3 +164,70 @@ func TestUpgradeResourceStateReadsTunnelsWithoutHostKeys(test *testing.T) {
 		})
 	}
 }
+
+// State written before the PostgreSQL capture credentials had aws_rds_endpoint decodes, with the attribute null.
+func TestUpgradeResourceStateReadsPostgresCredentialsWithoutRDSEndpoint(test *testing.T) {
+	var ctx context.Context = context.Background()
+	var stateValue tftypes.Value
+	var rawState []byte = []byte(`{
+		"name": "acmeCo/shop",
+		"catalog_name": "acmeCo/shop/source-amazon-rds-postgres",
+		"config": {
+			"address": "my-instance.123456789.us-east-1.rds.amazonaws.com:5432",
+			"user": "flow_capture",
+			"database": "postgres",
+			"history_mode": false,
+			"credentials": {
+				"auth_type": "AWSIAM",
+				"aws_region": "us-east-1",
+				"aws_role_arn": "arn:aws:iam::123456789012:role/estuary-rds-capture"
+			}
+		}
+	}`)
+
+	server, err := providerserver.NewProtocol6WithError(New("test")())()
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	schemaResp, err := server.GetProviderSchema(ctx, &tfprotov6.GetProviderSchemaRequest{})
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	for _, typeName := range []string{"estuary_source_postgres", "estuary_source_aurora_postgres", "estuary_source_rds_postgres"} {
+		test.Run(typeName, func(test *testing.T) {
+			if schemaResp.ResourceSchemas[typeName] == nil {
+				test.Fatalf("the provider has no %s schema", typeName)
+			}
+
+			upgradeResp, err := server.UpgradeResourceState(ctx, &tfprotov6.UpgradeResourceStateRequest{
+				TypeName: typeName,
+				Version:  schemaResp.ResourceSchemas[typeName].Version,
+				RawState: &tfprotov6.RawState{JSON: rawState},
+			})
+
+			if err != nil || len(upgradeResp.Diagnostics) > 0 || upgradeResp.UpgradedState == nil {
+				test.Fatalf("UpgradeResourceState = %v (%v), want the state without diagnostics", upgradeResp, err)
+			}
+
+			stateValue, err = upgradeResp.UpgradedState.Unmarshal(schemaResp.ResourceSchemas[typeName].ValueType())
+
+			if err != nil {
+				test.Fatal(err)
+			}
+
+			var credentials *tftypes.AttributePath = tftypes.NewAttributePath().WithAttributeName("config").WithAttributeName("credentials")
+
+			for attribute, wantNull := range map[string]bool{"auth_type": false, "aws_role_arn": false, "aws_rds_endpoint": true} {
+				value, _, err := tftypes.WalkAttributePath(stateValue, credentials.WithAttributeName(attribute))
+
+				if stored, isValue := value.(tftypes.Value); err != nil || !isValue || stored.IsNull() != wantNull {
+					test.Errorf("%s = %v (%v), want null = %v", attribute, value, err, wantNull)
+				}
+			}
+		})
+	}
+}

@@ -187,8 +187,8 @@ Required:
 
 Optional:
 
-- `known_hosts` (String) Host keys of the SSH server the connector verifies it against, in OpenSSH known_hosts format, one per line, as ssh-keyscan prints them (e.g., '[bastion.example.com]:2222 ssh-ed25519 AAAA...').
-- `skip_host_key_verification` (Boolean) Connects without verifying the host key of the SSH server. The dashboard hides it: prefer known_hosts.
+- `known_hosts` (String) Host keys of the SSH server the connector verifies it against, in OpenSSH known_hosts format, one per line, as ssh-keyscan prints them (e.g., '[bastion.example.com]:2222 ssh-ed25519 AAAA...'). Set either known_hosts or skip_host_key_verification.
+- `skip_host_key_verification` (Boolean) Connects without verifying the host key of the SSH server, which leaves the connection open to man-in-the-middle attacks. Set either known_hosts or skip_host_key_verification.
 
 Read-Only:
 

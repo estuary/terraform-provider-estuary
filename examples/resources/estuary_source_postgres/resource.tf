@@ -64,6 +64,7 @@ resource "estuary_source_postgres" "private" {
       ssh_forwarding = {
         ssh_endpoint = "ssh://admin@123.4.567.90:22"
         private_key  = var.ssh_private_key
+        known_hosts  = "123.4.567.90 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3"
       }
     }
 

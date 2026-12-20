@@ -18,3 +18,7 @@ func TestPostgresTablesPairIgnoringCase(test *testing.T) {
 	resourcetest.AssertTablesPairIgnoringCase[postgres.Config, postgres.Resource](test, NewAurora, auroraConnector, "../../catalog/materialization/postgres/testdata")
 	resourcetest.AssertTablesPairIgnoringCase[postgres.Config, postgres.Resource](test, NewRDS, rdsConnector, "../../catalog/materialization/postgres/testdata")
 }
+
+func TestPostgresSamplesRoundTrip(test *testing.T) {
+	resourcetest.AssertMaterializationSamplesRoundTrip[postgres.Config, postgres.Resource](test, connector, "../../catalog/materialization/postgres/testdata")
+}

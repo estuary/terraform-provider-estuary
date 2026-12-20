@@ -18,3 +18,7 @@ func TestMySQLTablesPairIgnoringCase(test *testing.T) {
 	resourcetest.AssertTablesPairIgnoringCase[mysql.Config, mysql.Resource](test, NewAurora, auroraConnector, "../../catalog/materialization/mysql/testdata")
 	resourcetest.AssertTablesPairIgnoringCase[mysql.Config, mysql.Resource](test, NewRDS, rdsConnector, "../../catalog/materialization/mysql/testdata")
 }
+
+func TestMySQLSamplesRoundTrip(test *testing.T) {
+	resourcetest.AssertMaterializationSamplesRoundTrip[mysql.Config, mysql.Resource](test, connector, "../../catalog/materialization/mysql/testdata")
+}

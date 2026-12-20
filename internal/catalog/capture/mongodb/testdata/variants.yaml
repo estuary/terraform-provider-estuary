@@ -41,6 +41,7 @@ captures:
                 -----BEGIN RSA PRIVATE KEY-----
                 <private-key>
                 -----END RSA PRIVATE KEY-----
+              skipHostKeyVerification: true
     bindings:
       - resource: { database: shop, collection: users }
         target: acmeCo/mongodb/users

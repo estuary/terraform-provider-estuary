@@ -77,7 +77,7 @@ const documentDBTunnelLive string = `
 					sshForwarding:
 						sshEndpoint: ssh://ec2-user@bastion.example.com:22
 						privateKey_sops: ENC[AES256_GCM,data:ghi,type:str]
-						knownHosts: bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample
+						knownHosts: bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3
 				sops:
 					mac: ENC[AES256_GCM,data:def,type:str]
 					encrypted_suffix: _sops
@@ -159,6 +159,95 @@ func TestDocumentDBImportPlansOnlyItsPassword(test *testing.T) {
 	}
 }
 
+// A tunnel that skips host key verification in its live config imports with skip_host_key_verification set, so a
+// configuration that keeps it plans only the secret hashes, and the apply publishes it without host keys.
+func TestDocumentDBImportKeepsTheSkippedHostKeyVerificationOfItsTunnel(test *testing.T) {
+	var config mongodb.Config = mongodb.Config{
+		Address:  "mongodb://acme.cluster-abc123.us-east-1.docdb.amazonaws.com:27017",
+		User:     "flow_capture",
+		Password: "<secret>",
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint:             "ssh://ec2-user@bastion.example.com:22",
+			PrivateKey:              "<private-key>",
+			SkipHostKeyVerification: true,
+		}},
+	}
+
+	entry := resourcetest.NewCapture[mongodb.Config, mongodb.Resource](test, NewDocumentDB, documentDB, documentDBTunnelLive)
+
+	var forwarding map[string]any = utils.Lookup(entry.Backend.Live, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey, "networkTunnel", "sshForwarding")
+
+	delete(forwarding, "knownHosts")
+
+	forwarding["skipHostKeyVerification"] = true
+
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/shop/source-amazon-documentdb", false)
+
+	entry.AssertPlansOnlySecretHashes(test, "acmeCo/shop", documentDBSpec(false, config), state,
+		resourcetest.ConfigPath("password"),
+		resourcetest.ConfigPath("network_tunnel", "ssh_forwarding", "private_key"),
+	)
+
+	published, _ := entry.Apply(test, "acmeCo/shop", documentDBSpec(false, config), state)
+
+	var want map[string]any = map[string]any{
+		"sshEndpoint":             "ssh://ec2-user@bastion.example.com:22",
+		"privateKey":              "<private-key>",
+		"skipHostKeyVerification": true,
+	}
+
+	if forwarding := utils.Lookup(published, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey, "networkTunnel", "sshForwarding"); !reflect.DeepEqual(forwarding, want) {
+		test.Errorf("published sshForwarding = %v, want the configured tunnel without host keys, %v", forwarding, want)
+	}
+}
+
+// Estuary pinned skipHostKeyVerification in the sops overlay of tunnels that ran before host keys were required. The
+// import doesn't read the overlay, so the configuration sets skip_host_key_verification and the apply publishes it.
+func TestDocumentDBApplyPublishesTheSkippedHostKeyVerificationOfAPinnedTunnel(test *testing.T) {
+	var skipPath *tftypes.AttributePath = resourcetest.ConfigPath("network_tunnel", "ssh_forwarding", "skip_host_key_verification")
+
+	var config mongodb.Config = mongodb.Config{
+		Address:  "mongodb://acme.cluster-abc123.us-east-1.docdb.amazonaws.com:27017",
+		User:     "flow_capture",
+		Password: "<secret>",
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint:             "ssh://ec2-user@bastion.example.com:22",
+			PrivateKey:              "<private-key>",
+			SkipHostKeyVerification: true,
+		}},
+	}
+
+	entry := resourcetest.NewCapture[mongodb.Config, mongodb.Resource](test, NewDocumentDB, documentDB, documentDBTunnelLive)
+
+	var live map[string]any = utils.Lookup(entry.Backend.Live, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey)
+
+	delete(utils.Lookup(live, "networkTunnel", "sshForwarding"), "knownHosts")
+
+	utils.Lookup(live, "sops")["overlay"] = map[string]any{
+		"networkTunnel": map[string]any{"sshForwarding": map[string]any{"skipHostKeyVerification": true}},
+	}
+
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/shop/source-amazon-documentdb", false)
+
+	skipped, _, err := tftypes.WalkAttributePath(state, skipPath)
+
+	if value, isValue := skipped.(tftypes.Value); err != nil || !isValue || !value.IsNull() {
+		test.Errorf("imported %s = %v (%v), want null", skipPath, skipped, err)
+	}
+
+	published, _ := entry.Apply(test, "acmeCo/shop", documentDBSpec(false, config), state)
+
+	var want map[string]any = map[string]any{
+		"sshEndpoint":             "ssh://ec2-user@bastion.example.com:22",
+		"privateKey":              "<private-key>",
+		"skipHostKeyVerification": true,
+	}
+
+	if forwarding := utils.Lookup(published, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey, "networkTunnel", "sshForwarding"); !reflect.DeepEqual(forwarding, want) {
+		test.Errorf("published sshForwarding = %v, want the configured tunnel without host keys, %v", forwarding, want)
+	}
+}
+
 // The SSH host keys of a tunnel are imported like the rest of the endpoint, and the first apply, which publishes the
 // endpoint for its required secrets, publishes them as configured.
 func TestDocumentDBImportKeepsTheHostKeysOfItsTunnel(test *testing.T) {
@@ -169,7 +258,7 @@ func TestDocumentDBImportKeepsTheHostKeysOfItsTunnel(test *testing.T) {
 		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
 			SSHEndpoint: "ssh://ec2-user@bastion.example.com:22",
 			PrivateKey:  "<private-key>",
-			KnownHosts:  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample",
+			KnownHosts:  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3",
 		}},
 	}
 
@@ -187,7 +276,7 @@ func TestDocumentDBImportKeepsTheHostKeysOfItsTunnel(test *testing.T) {
 	var want map[string]any = map[string]any{
 		"sshEndpoint": "ssh://ec2-user@bastion.example.com:22",
 		"privateKey":  "<private-key>",
-		"knownHosts":  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample",
+		"knownHosts":  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3",
 	}
 
 	if forwarding := utils.Lookup(published, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey, "networkTunnel", "sshForwarding"); !reflect.DeepEqual(forwarding, want) {

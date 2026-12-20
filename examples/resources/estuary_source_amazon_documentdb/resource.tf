@@ -23,6 +23,7 @@ resource "estuary_source_amazon_documentdb" "shop" {
       ssh_forwarding = {
         ssh_endpoint = "ssh://ec2-user@ec2-198-51-100-7.compute-1.amazonaws.com:22"
         private_key  = var.ssh_private_key
+        known_hosts  = "ec2-198-51-100-7.compute-1.amazonaws.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3"
       }
     }
   }

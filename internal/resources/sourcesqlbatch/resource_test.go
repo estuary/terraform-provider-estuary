@@ -114,7 +114,7 @@ const redshiftBatchTunnelLive string = `
 					sshForwarding:
 						sshEndpoint: ssh://ec2-user@bastion.example.com:22
 						privateKey_sops: ENC[AES256_GCM,data:ghi,type:str]
-						knownHosts: bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample
+						knownHosts: bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3
 				sops:
 					mac: ENC[AES256_GCM,data:def,type:str]
 					encrypted_suffix: _sops
@@ -197,7 +197,7 @@ func TestSQLBatchImportBehindAnSSHTunnelPlansOnlyItsSecrets(test *testing.T) {
 		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
 			SSHEndpoint: "ssh://ec2-user@bastion.example.com:22",
 			PrivateKey:  "<private-key>",
-			KnownHosts:  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample",
+			KnownHosts:  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3",
 		}},
 	}
 

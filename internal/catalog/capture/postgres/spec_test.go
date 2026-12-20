@@ -40,17 +40,19 @@ func TestSampleAuthVariants(test *testing.T) {
 	var specs map[string]Spec = spectest.DecodeCaptures[Spec](test, "testdata/variants.yaml")
 
 	expectations := map[string]struct {
-		authType  auth.DatabaseAuthType
-		sshTunnel bool
+		authType     auth.DatabaseAuthType
+		sshTunnel    bool
+		rdsEndpoint  string
+		skipHostKeys bool
 	}{
-		"acmeCo/aurora/postgres-password":   {auth.DatabaseAuthTypeUserPassword, false},
-		"acmeCo/aurora/postgres-iam":        {auth.DatabaseAuthTypeAWSIAM, false},
-		"acmeCo/aurora/postgres-ssh-tunnel": {auth.DatabaseAuthTypeUserPassword, true},
-		"acmeCo/aurora/postgres-gcp-iam":    {auth.DatabaseAuthTypeGCPIAM, false},
-		"acmeCo/aurora/postgres-azure-iam":  {auth.DatabaseAuthTypeAzureIAM, false},
-		"acmeCo/rds/postgres-password":      {auth.DatabaseAuthTypeUserPassword, false},
-		"acmeCo/rds/postgres-iam":           {auth.DatabaseAuthTypeAWSIAM, false},
-		"acmeCo/rds/postgres-ssh-tunnel":    {auth.DatabaseAuthTypeUserPassword, true},
+		"acmeCo/aurora/postgres-password":   {auth.DatabaseAuthTypeUserPassword, false, "", false},
+		"acmeCo/aurora/postgres-iam":        {auth.DatabaseAuthTypeAWSIAM, false, "", false},
+		"acmeCo/aurora/postgres-ssh-tunnel": {auth.DatabaseAuthTypeUserPassword, true, "", false},
+		"acmeCo/aurora/postgres-gcp-iam":    {auth.DatabaseAuthTypeGCPIAM, false, "", false},
+		"acmeCo/aurora/postgres-azure-iam":  {auth.DatabaseAuthTypeAzureIAM, false, "", false},
+		"acmeCo/rds/postgres-password":      {auth.DatabaseAuthTypeUserPassword, false, "", false},
+		"acmeCo/rds/postgres-iam":           {auth.DatabaseAuthTypeAWSIAM, false, "my-instance.123456789.us-east-1.rds.amazonaws.com:5432", false},
+		"acmeCo/rds/postgres-ssh-tunnel":    {auth.DatabaseAuthTypeUserPassword, true, "", true},
 	}
 
 	for name, expected := range expectations {
@@ -67,10 +69,18 @@ func TestSampleAuthVariants(test *testing.T) {
 				test.Fatalf("credentials = %+v, want auth_type %q", config.Credentials, expected.authType)
 			}
 
-			spectest.AssertDatabaseCredentials(test, *config.Credentials)
+			spectest.AssertDatabaseCredentials(test, config.Credentials.DatabaseCredentials)
+
+			if config.Credentials.AWSRDSEndpoint != expected.rdsEndpoint {
+				test.Errorf("aws_rds_endpoint = %q, want %q", config.Credentials.AWSRDSEndpoint, expected.rdsEndpoint)
+			}
 
 			if (config.NetworkTunnel != nil) != expected.sshTunnel {
 				test.Errorf("networkTunnel = %+v, want present = %v", config.NetworkTunnel, expected.sshTunnel)
+			}
+
+			if config.NetworkTunnel != nil && config.NetworkTunnel.SSHForwarding.SkipHostKeyVerification != expected.skipHostKeys {
+				test.Errorf("skipHostKeyVerification = %v, want %v", config.NetworkTunnel.SSHForwarding.SkipHostKeyVerification, expected.skipHostKeys)
 			}
 
 			if config.Password != "" {
@@ -137,6 +147,10 @@ func TestSampleFullSpec(test *testing.T) {
 
 	if !config.HistoryMode || config.Database != "analytics" {
 		test.Errorf("historyMode = %v, database = %q", config.HistoryMode, config.Database)
+	}
+
+	if config.Credentials == nil || config.Credentials.AWSRDSEndpoint != "my-cluster.cluster-123456789.us-east-1.rds.amazonaws.com" {
+		test.Errorf("credentials = %+v, want the cluster endpoint without a port as aws_rds_endpoint", config.Credentials)
 	}
 
 	if config.DiscoveryFilters == nil || !reflect.DeepEqual(*config.DiscoveryFilters, expectedFilters) {
@@ -208,6 +222,26 @@ func TestUnknownKeysAreRejected(test *testing.T) {
 									user: flow_capture
 									database: postgres
 									timezone: UTC
+						bindings: []
+			`,
+		},
+		"aws_rds_endpoint is a credentials field": {
+			Key: "aws_rds_endpoint",
+			Content: `
+				captures:
+					acmeCo/rds/rds-endpoint:
+						endpoint:
+							connector:
+								image: ghcr.io/estuary/source-amazon-rds-postgres:v3
+								config:
+									address: estuary-nlb-123456789.elb.us-east-1.amazonaws.com:5432
+									user: flow_capture
+									database: postgres
+									aws_rds_endpoint: my-instance.123456789.us-east-1.rds.amazonaws.com
+									credentials:
+										auth_type: AWSIAM
+										aws_region: us-east-1
+										aws_role_arn: arn:aws:iam::123456789012:role/estuary-rds-capture
 						bindings: []
 			`,
 		},

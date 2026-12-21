@@ -1,5 +1,13 @@
 package endpoint
 
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"golang.org/x/crypto/ssh"
+)
+
 // Connector is the connector image and its config.
 type Connector[C any] struct {
 	Image  string `yaml:"image"`
@@ -17,6 +25,69 @@ type SSHForwarding struct {
 	PrivateKey              string `yaml:"privateKey" description:"Private key used to connect to the SSH server. Write-only."`
 	KnownHosts              string `yaml:"knownHosts,omitempty" description:"Host keys of the SSH server the connector verifies it against, in OpenSSH known_hosts format, one per line, as ssh-keyscan prints them (e.g., '[bastion.example.com]:2222 ssh-ed25519 AAAA...'). Set either known_hosts or skip_host_key_verification."`
 	SkipHostKeyVerification bool   `yaml:"skipHostKeyVerification,omitempty" description:"Connects without verifying the host key of the SSH server, which leaves the connection open to man-in-the-middle attacks. Set either known_hosts or skip_host_key_verification."`
+}
+
+// Validate requires valid known_hosts entries and either known_hosts or skip_host_key_verification on a tunnel with an
+// SSH endpoint, as the connectors do: they skip a tunnel without one.
+func (forwarding SSHForwarding) Validate() error {
+	if forwarding.SSHEndpoint == "" {
+		return nil
+	}
+
+	var hasKnownHosts bool = strings.TrimSpace(forwarding.KnownHosts) != ""
+
+	if hasKnownHosts {
+		if err := validateKnownHosts(forwarding.KnownHosts); err != nil {
+			return err
+		}
+	}
+
+	if hasKnownHosts && forwarding.SkipHostKeyVerification {
+		return errors.New("known_hosts and skip_host_key_verification are both set. Keep known_hosts to verify the SSH server, or remove it to connect without verification")
+	}
+
+	if !hasKnownHosts && !forwarding.SkipHostKeyVerification {
+		return errors.New("set known_hosts to the host keys of the SSH server, as printed by 'ssh-keyscan -p <port> <host>', or skip_host_key_verification = true to connect without verifying the server")
+	}
+
+	return nil
+}
+
+// validateKnownHosts requires every line to be a known_hosts entry, a comment or blank, with at least one entry.
+func validateKnownHosts(content string) error {
+	var entries int
+
+	for index, line := range strings.Split(content, "\n") {
+		line = strings.TrimSpace(line)
+
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		// The connectors parse only the columns of an entry, so text after them never makes it invalid.
+		var columns int = 3
+		var fields []string = strings.Fields(line)
+
+		if strings.HasPrefix(fields[0], "@") {
+			columns = 4
+		}
+
+		if len(fields) > columns {
+			fields = fields[:columns]
+		}
+
+		if _, _, _, _, _, err := ssh.ParseKnownHosts([]byte(strings.Join(fields, " "))); err != nil {
+			return fmt.Errorf("known_hosts line %d is not a known_hosts entry ('[host]:port key-type base64-key', as printed by ssh-keyscan): %w", index+1, err)
+		}
+
+		entries++
+	}
+
+	if entries == 0 {
+		return errors.New("known_hosts has only comments or blank lines. Set it to the output of ssh-keyscan")
+	}
+
+	return nil
 }
 
 // NetworkTunnel connects to the endpoint through an SSH server acting as a bastion host.

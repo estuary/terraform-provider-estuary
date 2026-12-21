@@ -4,6 +4,10 @@ User-facing changes to the Estuary Terraform provider, newest first. Each releas
 
 ## Unreleased
 
+BREAKING CHANGES:
+
+* resource/estuary_source_postgres, estuary_source_mysql, estuary_source_mongodb, estuary_source_amazon_documentdb, estuary_source_mysql_batch, estuary_source_redshift_batch, estuary_materialization_postgres, estuary_materialization_mysql (and their Aurora and RDS variants): The plan rejects an SSH tunnel with an `ssh_endpoint` unless it sets exactly one of `known_hosts` and `skip_host_key_verification = true`, and every `known_hosts` line is a host key entry, as the connectors require since December 17, 2026. A task that ran before then may skip verification through a setting Estuary sealed with its secrets, which an import doesn't show, so a configuration that sets neither attribute needs `known_hosts` to verify the SSH server, or `skip_host_key_verification = true` to keep skipping it.
+
 FEATURES:
 
 * **New Resource:** `estuary_materialization_bigquery`
@@ -12,10 +16,6 @@ FEATURES:
 ENHANCEMENTS:
 
 * resource/estuary_source_postgres, estuary_source_aurora_postgres, estuary_source_rds_postgres: Add `credentials.aws_rds_endpoint`, the RDS or Aurora endpoint the connector generates its AWS IAM tokens for when `address` points at a PrivateLink endpoint or a load balancer.
-
-NOTES:
-
-* resource/estuary_source_postgres, estuary_source_mysql, estuary_source_mongodb, estuary_source_amazon_documentdb, estuary_source_mysql_batch, estuary_source_redshift_batch, estuary_materialization_postgres, estuary_materialization_mysql (and their Aurora and RDS variants): Since December 17, 2026, the connectors reject an SSH tunnel unless it sets exactly one of `known_hosts` and `skip_host_key_verification = true`, so an apply that publishes a tunnel with neither fails. Estuary may have set `skipHostKeyVerification` beside the sealed secrets of a tunnel whose task ran before then. An import or refresh shows it as `skip_host_key_verification = true`, so a configuration that sets neither attribute plans that change: keep `skip_host_key_verification = true`, or set `known_hosts` to verify the SSH server.
 
 ## 0.1.2 (December 4, 2026)
 

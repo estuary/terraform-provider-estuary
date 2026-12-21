@@ -2,12 +2,15 @@ package translator
 
 import (
 	"context"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/estuary/terraform-provider-estuary/internal/catalog"
+	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/materialization"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -354,6 +357,77 @@ func TestObjectValidatesYAMLStringTypes(test *testing.T) {
 
 		if validateResp.Diagnostics.HasError() == valid {
 			test.Errorf("recommended %q: diagnostics %v, want valid %v", value, validateResp.Diagnostics, valid)
+		}
+	}
+}
+
+func TestObjectValidatesSpecRules(test *testing.T) {
+	var ctx context.Context = context.Background()
+	var hostKey string = "ec2-123-4-567-89.compute-1.amazonaws.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3"
+
+	type config struct {
+		SSHForwarding *endpoint.SSHForwarding `yaml:"sshForwarding,omitempty"`
+	}
+
+	object, err := NewObject(reflect.TypeFor[config]())
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	attribute, _ := object.Attributes()["ssh_forwarding"].(schema.SingleNestedAttribute)
+
+	var attributeTypes map[string]attr.Type = attribute.GetType().(types.ObjectType).AttrTypes
+
+	expectations := map[string]struct {
+		values map[string]attr.Value
+		valid  bool
+	}{
+		"known hosts":           {values: map[string]attr.Value{"known_hosts": types.StringValue(hostKey)}, valid: true},
+		"skipped verification":  {values: map[string]attr.Value{"skip_host_key_verification": types.BoolValue(true)}, valid: true},
+		"comments and options":  {values: map[string]attr.Value{"known_hosts": types.StringValue("# bastion\n\n" + hostKey + " bastion key")}, valid: true},
+		"unknown known hosts":   {values: map[string]attr.Value{"known_hosts": types.StringUnknown()}, valid: true},
+		"neither":               {values: map[string]attr.Value{}, valid: false},
+		"unset verification":    {values: map[string]attr.Value{"skip_host_key_verification": types.BoolValue(false)}, valid: false},
+		"known hosts, verified": {values: map[string]attr.Value{"known_hosts": types.StringValue(hostKey), "skip_host_key_verification": types.BoolValue(false)}, valid: true},
+		"both":                  {values: map[string]attr.Value{"known_hosts": types.StringValue(hostKey), "skip_host_key_verification": types.BoolValue(true)}, valid: false},
+		"invalid key":           {values: map[string]attr.Value{"known_hosts": types.StringValue("ec2-123-4-567-89.compute-1.amazonaws.com ssh-ed25519 AAAA")}, valid: false},
+		"only comments":         {values: map[string]attr.Value{"known_hosts": types.StringValue("# bastion")}, valid: false},
+		"empty tunnel":          {values: map[string]attr.Value{"ssh_endpoint": types.StringValue(""), "private_key": types.StringValue("")}, valid: true},
+		"unknown SSH endpoint":  {values: map[string]attr.Value{"ssh_endpoint": types.StringUnknown()}, valid: true},
+	}
+
+	for name, expectation := range expectations {
+		var values map[string]attr.Value = map[string]attr.Value{
+			"ssh_endpoint":               types.StringValue("ssh://ec2-user@ec2-123-4-567-89.compute-1.amazonaws.com:22"),
+			"private_key":                types.StringValue("-----BEGIN OPENSSH PRIVATE KEY-----"),
+			"private_key_hash":           types.StringNull(),
+			"known_hosts":                types.StringNull(),
+			"skip_host_key_verification": types.BoolNull(),
+		}
+
+		maps.Copy(values, expectation.values)
+
+		var validateResp validator.ObjectResponse
+
+		for _, check := range attribute.Validators {
+			check.ValidateObject(ctx, validator.ObjectRequest{Path: path.Root("ssh_forwarding"), ConfigValue: types.ObjectValueMust(attributeTypes, values)}, &validateResp)
+		}
+
+		if validateResp.Diagnostics.HasError() == expectation.valid {
+			test.Errorf("%s: diagnostics %v, want valid %v", name, validateResp.Diagnostics, expectation.valid)
+		}
+	}
+
+	for _, value := range []types.Object{types.ObjectNull(attributeTypes), types.ObjectUnknown(attributeTypes)} {
+		var validateResp validator.ObjectResponse
+
+		for _, check := range attribute.Validators {
+			check.ValidateObject(ctx, validator.ObjectRequest{Path: path.Root("ssh_forwarding"), ConfigValue: value}, &validateResp)
+		}
+
+		if validateResp.Diagnostics.HasError() {
+			test.Errorf("%s: diagnostics %v, want valid", value, validateResp.Diagnostics)
 		}
 	}
 }

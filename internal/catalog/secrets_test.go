@@ -45,69 +45,6 @@ func TestWithoutSecrets(test *testing.T) {
 	}
 }
 
-func TestWithoutSecretsReadsOverlaidSettings(test *testing.T) {
-	expectations := map[string]struct {
-		config map[string]any
-		want   map[string]any
-	}{
-		"pinned tunnel": {
-			config: map[string]any{
-				"networkTunnel": map[string]any{"sshForwarding": map[string]any{"sshEndpoint": "ssh://ec2-user@123.4.567.89:22", "privateKey_sops": "ENC[AES256_GCM,data:def,type:str]"}},
-				"sops":          map[string]any{"mac": "<encrypted>", "overlay": map[string]any{"networkTunnel": map[string]any{"sshForwarding": map[string]any{"skipHostKeyVerification": true}}}},
-			},
-			want: map[string]any{
-				"networkTunnel": map[string]any{"sshForwarding": map[string]any{"sshEndpoint": "ssh://ec2-user@123.4.567.89:22", "skipHostKeyVerification": true}},
-			},
-		},
-		"overlay over the config": {
-			config: map[string]any{
-				"networkTunnel": map[string]any{"sshForwarding": map[string]any{"sshEndpoint": "ssh://ec2-user@123.4.567.89:22", "skipHostKeyVerification": false}},
-				"sops":          map[string]any{"mac": "<encrypted>", "overlay": map[string]any{"networkTunnel": map[string]any{"sshForwarding": map[string]any{"skipHostKeyVerification": true}}}},
-			},
-			want: map[string]any{
-				"networkTunnel": map[string]any{"sshForwarding": map[string]any{"sshEndpoint": "ssh://ec2-user@123.4.567.89:22", "skipHostKeyVerification": true}},
-			},
-		},
-		"other overlay settings": {
-			config: map[string]any{
-				"advanced": map[string]any{"feature_flags": "allow_existing_tables"},
-				"sops":     map[string]any{"mac": "<encrypted>", "overlay": map[string]any{"advanced": map[string]any{"feature_flags": "no_gated"}}},
-			},
-			want: map[string]any{
-				"advanced": map[string]any{"feature_flags": "allow_existing_tables"},
-			},
-		},
-		"no tunnel": {
-			config: map[string]any{
-				"address": "123.4.567.89:5432",
-				"sops":    map[string]any{"mac": "<encrypted>", "overlay": map[string]any{"networkTunnel": map[string]any{"sshForwarding": map[string]any{"skipHostKeyVerification": true}}}},
-			},
-			want: map[string]any{
-				"address": "123.4.567.89:5432",
-			},
-		},
-		"no overlay": {
-			config: map[string]any{
-				"networkTunnel": map[string]any{"sshForwarding": map[string]any{"sshEndpoint": "ssh://ec2-user@123.4.567.89:22"}},
-				"sops":          map[string]any{"mac": "<encrypted>"},
-			},
-			want: map[string]any{
-				"networkTunnel": map[string]any{"sshForwarding": map[string]any{"sshEndpoint": "ssh://ec2-user@123.4.567.89:22"}},
-			},
-		},
-	}
-
-	for name, expected := range expectations {
-		var sealed map[string]any = map[string]any{"endpoint": map[string]any{"connector": map[string]any{"config": expected.config}}}
-
-		var stripped map[string]any = catalog.WithoutSecrets(sealed)
-
-		if config := stripped["endpoint"].(map[string]any)["connector"].(map[string]any)["config"]; !reflect.DeepEqual(config, expected.want) {
-			test.Errorf("%s: config = %v, want %v", name, config, expected.want)
-		}
-	}
-}
-
 func TestSecretsFingerprint(test *testing.T) {
 	sealed := func(password string, mac string, host string) map[string]any {
 		return map[string]any{

@@ -201,9 +201,11 @@ func TestDocumentDBImportKeepsTheSkippedHostKeyVerificationOfItsTunnel(test *tes
 	}
 }
 
-// Estuary pinned skipHostKeyVerification in the sops overlay of the tunnels it had before host keys were required. The
-// import reads it, so a configuration that keeps it plans only the secret hashes, and the apply publishes it.
-func TestDocumentDBImportShowsTheSkippedHostKeyVerificationOfAPinnedTunnel(test *testing.T) {
+// Estuary pinned skipHostKeyVerification in the sops overlay of tunnels that ran before host keys were required. The
+// import doesn't read the overlay, so the configuration sets skip_host_key_verification and the apply publishes it.
+func TestDocumentDBApplyPublishesTheSkippedHostKeyVerificationOfAPinnedTunnel(test *testing.T) {
+	var skipPath *tftypes.AttributePath = resourcetest.ConfigPath("network_tunnel", "ssh_forwarding", "skip_host_key_verification")
+
 	var config mongodb.Config = mongodb.Config{
 		Address:  "mongodb://acme.cluster-abc123.us-east-1.docdb.amazonaws.com:27017",
 		User:     "flow_capture",
@@ -227,10 +229,11 @@ func TestDocumentDBImportShowsTheSkippedHostKeyVerificationOfAPinnedTunnel(test 
 
 	var state tftypes.Value = entry.ImportState(test, "acmeCo/shop/source-amazon-documentdb", false)
 
-	entry.AssertPlansOnlySecretHashes(test, "acmeCo/shop", documentDBSpec(false, config), state,
-		resourcetest.ConfigPath("password"),
-		resourcetest.ConfigPath("network_tunnel", "ssh_forwarding", "private_key"),
-	)
+	skipped, _, err := tftypes.WalkAttributePath(state, skipPath)
+
+	if value, isValue := skipped.(tftypes.Value); err != nil || !isValue || !value.IsNull() {
+		test.Errorf("imported %s = %v (%v), want null", skipPath, skipped, err)
+	}
 
 	published, _ := entry.Apply(test, "acmeCo/shop", documentDBSpec(false, config), state)
 

@@ -1,13 +1,17 @@
 package translator
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
 	"slices"
 
+	"github.com/estuary/terraform-provider-estuary/internal/catalog"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"gopkg.in/yaml.v3"
 )
 
 // HashSuffix names the computed attribute holding the salted hash of each write-only secret.
@@ -20,12 +24,13 @@ type child struct {
 
 // Object handles a spec struct, mapping each YAML key to an attribute.
 type Object struct {
-	children []child
+	structType reflect.Type
+	children   []child
 }
 
 // NewObject builds the node tree of a spec struct from its YAML tags.
 func NewObject(structType reflect.Type) (*Object, error) {
-	var object *Object = &Object{}
+	var object *Object = &Object{structType: structType}
 	var attributes []string
 
 	mapped, err := fields(structType)
@@ -98,11 +103,18 @@ func (object *Object) Attributes() map[string]schema.Attribute {
 }
 
 func (object *Object) attribute(field field) schema.Attribute {
+	var validators []validator.Object
+
+	if reflect.PointerTo(object.structType).Implements(reflect.TypeFor[catalog.Validator]()) {
+		validators = append(validators, specValidator{object: object})
+	}
+
 	return schema.SingleNestedAttribute{
 		Description: field.description,
 		Required:    !field.optional,
 		Optional:    field.optional,
 		Attributes:  object.Attributes(),
+		Validators:  validators,
 	}
 }
 
@@ -162,4 +174,54 @@ func (object *Object) terraformValue(value any, valueType tftypes.Type) (tftypes
 	}
 
 	return tftypes.NewValue(valueType, attributes), nil
+}
+
+// specValidator rejects a configured object its spec struct's catalog.Validator rejects, skipping values not known yet.
+type specValidator struct {
+	object *Object
+}
+
+func (specValidator) Description(context.Context) string {
+	return "value must follow the connector rules across its attributes"
+}
+
+func (check specValidator) MarkdownDescription(ctx context.Context) string {
+	return check.Description(ctx)
+}
+
+func (check specValidator) ValidateObject(ctx context.Context, validateReq validator.ObjectRequest, validateResp *validator.ObjectResponse) {
+	value, err := validateReq.ConfigValue.ToTerraformValue(ctx)
+
+	if err != nil || value.IsNull() || !value.IsFullyKnown() {
+		return
+	}
+
+	err = check.object.validate(value)
+
+	if err != nil {
+		validateResp.Diagnostics.AddAttributeError(validateReq.Path, "Invalid configuration", err.Error())
+	}
+}
+
+// validate decodes value into the spec struct and runs its catalog.Validator.
+func (object *Object) validate(value tftypes.Value) error {
+	var decoded reflect.Value = reflect.New(object.structType)
+
+	specValue, err := object.SpecValue(value)
+
+	if err != nil {
+		return err
+	}
+
+	content, err := yaml.Marshal(specValue)
+
+	if err != nil {
+		return err
+	}
+
+	if err := yaml.Unmarshal(content, decoded.Interface()); err != nil {
+		return err
+	}
+
+	return decoded.Interface().(catalog.Validator).Validate()
 }

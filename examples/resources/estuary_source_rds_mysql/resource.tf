@@ -104,7 +104,7 @@ resource "estuary_source_rds_mysql" "private" {
       ssh_forwarding = {
         ssh_endpoint = "ssh://ec2-user@ec2-123-4-567-89.compute-1.amazonaws.com:22"
         private_key  = var.ssh_private_key
-        known_hosts  = "ec2-123-4-567-89.compute-1.amazonaws.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3"
+        known_hosts  = "ec2-123-4-567-89.compute-1.amazonaws.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX"
       }
     }
 

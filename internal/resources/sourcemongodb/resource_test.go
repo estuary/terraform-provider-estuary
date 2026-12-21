@@ -1,6 +1,7 @@
 package sourcemongodb
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -77,7 +78,7 @@ const documentDBTunnelLive string = `
 					sshForwarding:
 						sshEndpoint: ssh://ec2-user@bastion.example.com:22
 						privateKey_sops: ENC[AES256_GCM,data:ghi,type:str]
-						knownHosts: bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3
+						knownHosts: bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX
 				sops:
 					mac: ENC[AES256_GCM,data:def,type:str]
 					encrypted_suffix: _sops
@@ -159,8 +160,8 @@ func TestDocumentDBImportPlansOnlyItsPassword(test *testing.T) {
 	}
 }
 
-// A tunnel that skips host key verification in its live config imports with skip_host_key_verification set, so a
-// configuration that keeps it plans only the secret hashes, and the apply publishes it without host keys.
+// TestDocumentDBImportKeepsTheSkippedHostKeyVerificationOfItsTunnel checks that a live skipHostKeyVerification is
+// imported, so keeping it plans only the secret hashes, and the apply publishes the tunnel without host keys.
 func TestDocumentDBImportKeepsTheSkippedHostKeyVerificationOfItsTunnel(test *testing.T) {
 	var config mongodb.Config = mongodb.Config{
 		Address:  "mongodb://acme.cluster-abc123.us-east-1.docdb.amazonaws.com:27017",
@@ -201,8 +202,39 @@ func TestDocumentDBImportKeepsTheSkippedHostKeyVerificationOfItsTunnel(test *tes
 	}
 }
 
-// Estuary pinned skipHostKeyVerification in the sops overlay of tunnels that ran before host keys were required. The
-// import doesn't read the overlay, so the configuration sets skip_host_key_verification and the apply publishes it.
+// TestDocumentDBImportReadsABlankKnownHostsAsUnset checks that a blank live knownHosts, empty or only whitespace,
+// imports as unset, as the connectors read it, so a configuration that skips verification plans only the secret hashes.
+func TestDocumentDBImportReadsABlankKnownHostsAsUnset(test *testing.T) {
+	var config mongodb.Config = mongodb.Config{
+		Address:  "mongodb://acme.cluster-abc123.us-east-1.docdb.amazonaws.com:27017",
+		User:     "flow_capture",
+		Password: "<secret>",
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint:             "ssh://ec2-user@bastion.example.com:22",
+			PrivateKey:              "<private-key>",
+			SkipHostKeyVerification: true,
+		}},
+	}
+
+	for _, blank := range []string{"", " ", "\n", " \t\n\t"} {
+		entry := resourcetest.NewCapture[mongodb.Config, mongodb.Resource](test, NewDocumentDB, documentDB, documentDBTunnelLive)
+
+		var forwarding map[string]any = utils.Lookup(entry.Backend.Live, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey, "networkTunnel", "sshForwarding")
+
+		forwarding["knownHosts"] = blank
+		forwarding["skipHostKeyVerification"] = true
+
+		var state tftypes.Value = entry.ImportState(test, "acmeCo/shop/source-amazon-documentdb", false)
+
+		entry.AssertPlansOnlySecretHashes(test, "acmeCo/shop", documentDBSpec(false, config), state,
+			resourcetest.ConfigPath("password"),
+			resourcetest.ConfigPath("network_tunnel", "ssh_forwarding", "private_key"),
+		)
+	}
+}
+
+// TestDocumentDBApplyPublishesTheSkippedHostKeyVerificationOfAPinnedTunnel checks that a skip Estuary pinned in the sops
+// overlay isn't imported, and the apply publishes the configured skip_host_key_verification.
 func TestDocumentDBApplyPublishesTheSkippedHostKeyVerificationOfAPinnedTunnel(test *testing.T) {
 	var skipPath *tftypes.AttributePath = resourcetest.ConfigPath("network_tunnel", "ssh_forwarding", "skip_host_key_verification")
 
@@ -246,6 +278,11 @@ func TestDocumentDBApplyPublishesTheSkippedHostKeyVerificationOfAPinnedTunnel(te
 	if forwarding := utils.Lookup(published, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey, "networkTunnel", "sshForwarding"); !reflect.DeepEqual(forwarding, want) {
 		test.Errorf("published sshForwarding = %v, want the configured tunnel without host keys, %v", forwarding, want)
 	}
+
+	// Publishing the overlay would keep Estuary's pinned skip, whatever the configuration sets.
+	if sops, found := utils.Lookup(published, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey)["sops"]; found {
+		test.Errorf("published config holds sops = %v, want none", sops)
+	}
 }
 
 // The SSH host keys of a tunnel are imported like the rest of the endpoint, and the first apply, which publishes the
@@ -258,7 +295,7 @@ func TestDocumentDBImportKeepsTheHostKeysOfItsTunnel(test *testing.T) {
 		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
 			SSHEndpoint: "ssh://ec2-user@bastion.example.com:22",
 			PrivateKey:  "<private-key>",
-			KnownHosts:  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3",
+			KnownHosts:  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX",
 		}},
 	}
 
@@ -276,10 +313,80 @@ func TestDocumentDBImportKeepsTheHostKeysOfItsTunnel(test *testing.T) {
 	var want map[string]any = map[string]any{
 		"sshEndpoint": "ssh://ec2-user@bastion.example.com:22",
 		"privateKey":  "<private-key>",
-		"knownHosts":  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3",
+		"knownHosts":  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX",
 	}
 
 	if forwarding := utils.Lookup(published, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey, "networkTunnel", "sshForwarding"); !reflect.DeepEqual(forwarding, want) {
 		test.Errorf("published sshForwarding = %v, want the configured tunnel with its host keys, %v", forwarding, want)
+	}
+}
+
+// secretsLive is a capture through an SSH tunnel, without bindings, whose image each variant fills in.
+const secretsLive string = `
+	endpoint:
+		connector:
+			image: %s
+			config:
+				address: mongodb://db.example.com:27017
+				user: flow_capture
+				networkTunnel:
+					sshForwarding:
+						sshEndpoint: ssh://ec2-user@bastion.example.com:22
+						skipHostKeyVerification: true
+	bindings: []
+	expectPubId: "11:22:33:44:55:66:77:88"
+`
+
+// TestDiagnosticsHideSecrets checks that no diagnostic quotes a secret or names an attribute whose source holds
+// one, which Terraform would print.
+func TestDiagnosticsHideSecrets(test *testing.T) {
+	var unverified mongodb.Config = mongodb.Config{
+		Address:  "mongodb://flow_capture:hunter2@db.example.com:27017",
+		User:     "flow_capture",
+		Password: "hunter2",
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint: "ssh://ec2-user@bastion.example.com:22",
+			PrivateKey:  "-----BEGIN OPENSSH PRIVATE KEY-----\nhunter2\n-----END OPENSSH PRIVATE KEY-----",
+		}},
+	}
+
+	var tunnelPassword mongodb.Config = mongodb.Config{
+		Address:  "mongodb://db.example.com:27017",
+		User:     "flow_capture",
+		Password: "hunter2",
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint:             "ssh://ec2-user:hunter2@bastion.example.com:22",
+			PrivateKey:              "-----BEGIN OPENSSH PRIVATE KEY-----\nhunter2\n-----END OPENSSH PRIVATE KEY-----",
+			SkipHostKeyVerification: true,
+		}},
+	}
+
+	for _, variant := range variants {
+		entry := resourcetest.NewCapture[mongodb.Config, mongodb.Resource](test, variant.Factory, variant.Connector, fmt.Sprintf(secretsLive, variant.Connector.Image))
+
+		var state tftypes.Value = entry.ImportState(test, "acmeCo/shop/"+variant.Connector.ConnectorName, false)
+
+		entry.AssertDiagnosticsHideSecrets(test, "acmeCo/shop", builder.CaptureSpec[mongodb.Config, mongodb.Resource]{
+			Endpoint: endpoint.ConnectorSpec[mongodb.Config]{Connector: endpoint.Connector[mongodb.Config]{Image: variant.Connector.Image, Config: unverified}},
+		}, state, "hunter2", "Invalid configuration", "Credentials in connection string", "Secret changed")
+
+		entry.AssertDiagnosticsHideSecrets(test, "acmeCo/shop", builder.CaptureSpec[mongodb.Config, mongodb.Resource]{
+			Endpoint: endpoint.ConnectorSpec[mongodb.Config]{Connector: endpoint.Connector[mongodb.Config]{Image: variant.Connector.Image, Config: tunnelPassword}},
+		}, state, "hunter2", "Password in connection string", "Secret changed")
+	}
+}
+
+// variants are the resources of the connector, one per image.
+var variants []resourcetest.Variant = []resourcetest.Variant{
+	{Factory: New, Connector: connector},
+	{Factory: NewDocumentDB, Connector: documentDB},
+}
+
+// TestHostKeyRule checks the SSH host key rule on the tunnel of each sample, for every variant.
+func TestHostKeyRule(test *testing.T) {
+	var samples map[string]builder.CaptureSpec[mongodb.Config, mongodb.Resource] = resourcetest.CaptureSamples[builder.CaptureSpec[mongodb.Config, mongodb.Resource]](test, "../../catalog/capture/mongodb/testdata")
+
+	for _, variant := range variants {
+		resourcetest.NewCapture[mongodb.Config, mongodb.Resource](test, variant.Factory, variant.Connector, fmt.Sprintf(secretsLive, variant.Connector.Image)).AssertHostKeyRule(test, samples)
 	}
 }

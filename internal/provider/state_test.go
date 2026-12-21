@@ -165,7 +165,8 @@ func TestUpgradeResourceStateReadsTunnelsWithoutHostKeys(test *testing.T) {
 	}
 }
 
-// State written before the PostgreSQL capture credentials had aws_rds_endpoint decodes, with the attribute null.
+// TestUpgradeResourceStateReadsPostgresCredentialsWithoutRDSEndpoint checks that state written before the PostgreSQL
+// capture credentials had aws_rds_endpoint decodes, with the attribute null.
 func TestUpgradeResourceStateReadsPostgresCredentialsWithoutRDSEndpoint(test *testing.T) {
 	var ctx context.Context = context.Background()
 	var stateValue tftypes.Value

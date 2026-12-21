@@ -158,7 +158,15 @@ func (object *Object) terraformValue(value any, valueType tftypes.Type) (tftypes
 			continue
 		}
 
-		converted, err := toTerraformValue(child.converter, values[child.field.key], attributeType)
+		var childValue any = values[child.field.key]
+
+		// A blank rule input is unset, as its rule reads it, so a blank live value plans no change against a
+		// configuration that leaves the attribute out.
+		if child.field.blankInput(childValue) {
+			childValue = nil
+		}
+
+		converted, err := toTerraformValue(child.converter, childValue, attributeType)
 
 		if err != nil {
 			return tftypes.Value{}, fmt.Errorf("%s: %w", child.field.key, err)
@@ -199,18 +207,28 @@ func (check specValidator) ValidateObject(ctx context.Context, validateReq valid
 	err = check.object.validate(value)
 
 	if err != nil {
-		validateResp.Diagnostics.AddAttributeError(validateReq.Path, "Invalid configuration", err.Error())
+		validateResp.Diagnostics.AddError("Invalid configuration", pathText(validateReq.Path)+": "+err.Error())
 	}
 }
 
-// validate decodes value into the spec struct and runs its catalog.Validator. It reads unknown attributes as null, and
-// skips the rules while an attribute they read, tagged validate:"input", is unknown.
+// validate rejects a blank optional input, then decodes value into the spec struct and runs its catalog.Validator. It
+// reads unknown attributes as null, and skips the rules while an attribute they read, tagged validate:"input", is unknown.
 func (object *Object) validate(value tftypes.Value) error {
 	var attributes map[string]tftypes.Value
 	var decoded reflect.Value = reflect.New(object.structType)
 
 	if err := value.As(&attributes); err != nil {
 		return err
+	}
+
+	for _, child := range object.children {
+		var attribute tftypes.Value = attributes[child.field.attribute]
+		var text string
+
+		// The rule reads a blank input as unset, so publishing one would leave state and the live spec apart.
+		if attribute.IsKnown() && !attribute.IsNull() && attribute.As(&text) == nil && child.field.blankInput(text) {
+			return fmt.Errorf("%s is empty or blank, which the connector reads as unset. Leave it out instead", child.field.attribute)
+		}
 	}
 
 	for _, child := range object.children {

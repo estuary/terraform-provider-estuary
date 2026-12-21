@@ -54,7 +54,7 @@ func BackfillModeField(field reflect.StructField) bool {
 	return stringField(field) && field.Tag.Get("backfill") == "mode"
 }
 
-// ValidateInputField reports whether a catalog.Validator reads a field, by its validate:"input" tag.
+// ValidateInputField reports whether a Validator reads a field, by its validate:"input" tag.
 func ValidateInputField(field reflect.StructField) bool {
 	return field.Tag.Get("validate") == "input"
 }

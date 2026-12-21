@@ -2,6 +2,7 @@ package sourcepostgres
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -147,5 +148,83 @@ func TestRDSEndpointRejectsCredentials(test *testing.T) {
 		if validateResp.Diagnostics.HasError() == expected.valid {
 			test.Errorf("%s: diagnostics = %v, want valid = %v", name, validateResp.Diagnostics, expected.valid)
 		}
+	}
+}
+
+// secretsLive is a capture through an SSH tunnel, without bindings, whose image each variant fills in.
+const secretsLive string = `
+	endpoint:
+		connector:
+			image: %s
+			config:
+				address: db.example.com:5432
+				user: flow_capture
+				database: postgres
+				historyMode: false
+				networkTunnel:
+					sshForwarding:
+						sshEndpoint: ssh://ec2-user@bastion.example.com:22
+						skipHostKeyVerification: true
+	bindings: []
+	expectPubId: "11:22:33:44:55:66:77:88"
+`
+
+// TestDiagnosticsHideSecrets checks that no diagnostic quotes a secret or names an attribute whose source holds
+// one, which Terraform would print.
+func TestDiagnosticsHideSecrets(test *testing.T) {
+	var unverified postgres.Config = postgres.Config{
+		Address:  "flow_capture:hunter2@db.example.com:5432",
+		User:     "flow_capture",
+		Database: "postgres",
+		Credentials: &postgres.Credentials{
+			DatabaseCredentials: auth.DatabaseCredentials{AuthType: auth.DatabaseAuthTypeAWSIAM, AWSRegion: "us-east-1", AWSRoleARN: "arn:aws:iam::123456789012:role/estuary-rds-capture"},
+			AWSRDSEndpoint:      "flow_capture:hunter2@my-instance.123456789.us-east-1.rds.amazonaws.com:5432",
+		},
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint: "ssh://ec2-user@bastion.example.com:22",
+			PrivateKey:  "-----BEGIN OPENSSH PRIVATE KEY-----\nhunter2\n-----END OPENSSH PRIVATE KEY-----",
+		}},
+	}
+
+	var tunnelPassword postgres.Config = postgres.Config{
+		Address:  "db.example.com:5432",
+		User:     "flow_capture",
+		Password: "hunter2",
+		Database: "postgres",
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint:             "ssh://ec2-user:hunter2@bastion.example.com:22",
+			PrivateKey:              "-----BEGIN OPENSSH PRIVATE KEY-----\nhunter2\n-----END OPENSSH PRIVATE KEY-----",
+			SkipHostKeyVerification: true,
+		}},
+	}
+
+	for _, variant := range variants {
+		entry := resourcetest.NewCapture[postgres.Config, postgres.Resource](test, variant.Factory, variant.Connector, fmt.Sprintf(secretsLive, variant.Connector.Image))
+
+		var state tftypes.Value = entry.ImportState(test, "acmeCo/shop/"+variant.Connector.ConnectorName, false)
+
+		entry.AssertDiagnosticsHideSecrets(test, "acmeCo/shop", builder.CaptureSpec[postgres.Config, postgres.Resource]{
+			Endpoint: endpoint.ConnectorSpec[postgres.Config]{Connector: endpoint.Connector[postgres.Config]{Image: variant.Connector.Image, Config: unverified}},
+		}, state, "hunter2", "Invalid configuration", "Credentials in connection string", "Secret changed", "Secret removed")
+
+		entry.AssertDiagnosticsHideSecrets(test, "acmeCo/shop", builder.CaptureSpec[postgres.Config, postgres.Resource]{
+			Endpoint: endpoint.ConnectorSpec[postgres.Config]{Connector: endpoint.Connector[postgres.Config]{Image: variant.Connector.Image, Config: tunnelPassword}},
+		}, state, "hunter2", "Password in connection string", "Secret changed")
+	}
+}
+
+// variants are the resources of the connector, one per image.
+var variants []resourcetest.Variant = []resourcetest.Variant{
+	{Factory: New, Connector: self},
+	{Factory: NewAurora, Connector: aurora},
+	{Factory: NewRDS, Connector: rds},
+}
+
+// TestHostKeyRule checks the SSH host key rule on the tunnel of each sample, for every variant.
+func TestHostKeyRule(test *testing.T) {
+	var samples map[string]builder.CaptureSpec[postgres.Config, postgres.Resource] = resourcetest.CaptureSamples[builder.CaptureSpec[postgres.Config, postgres.Resource]](test, "../../catalog/capture/postgres/testdata")
+
+	for _, variant := range variants {
+		resourcetest.NewCapture[postgres.Config, postgres.Resource](test, variant.Factory, variant.Connector, fmt.Sprintf(secretsLive, variant.Connector.Image)).AssertHostKeyRule(test, samples)
 	}
 }

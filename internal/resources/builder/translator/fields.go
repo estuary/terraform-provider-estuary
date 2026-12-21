@@ -23,6 +23,14 @@ type field struct {
 	kind          reflect.Type
 }
 
+// blankInput reports whether value is a blank string, empty or only whitespace, of an optional field tagged
+// validate:"input", which its rule reads as unset.
+func (field field) blankInput(value any) bool {
+	text, isString := value.(string)
+
+	return field.validateInput && field.optional && isString && strings.TrimSpace(text) == ""
+}
+
 // AttributeName returns the Terraform attribute name of a YAML key, in snake case.
 func AttributeName(key string) string {
 	var runes []rune = []rune(key)

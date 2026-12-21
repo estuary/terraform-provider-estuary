@@ -640,21 +640,21 @@ func (entryResource *entryResource[D, S]) planSecretsHash(plan tftypes.Value, co
 	}
 
 	for _, secret := range changed {
-		diagnostics.AddAttributeWarning(attributePath(secret), entryResource.warningSummary("Secret changed: "+attributePath(secret).String(), plan),
+		diagnostics.AddWarning(entryResource.warningSummary("Secret changed: "+attributePath(secret).String(), plan),
 			attributePath(secret).String()+" changed, so the "+entryResource.catalogType.name+" is published with the new value.")
 	}
 
 	removed, unknown := entryResource.codec.secrets.removed(config, state)
 
 	for _, secret := range removed {
-		diagnostics.AddAttributeWarning(attributePath(secret), entryResource.warningSummary("Secret removed: "+attributePath(secret).String(), plan),
+		diagnostics.AddWarning(entryResource.warningSummary("Secret removed: "+attributePath(secret).String(), plan),
 			attributePath(secret).String()+" is no longer set, so the "+entryResource.catalogType.name+" is published without it and "+
 				"Estuary deletes the stored value, which Terraform can't restore. If this isn't intended, such as a variable "+
 				"resolving to null, set it again before applying.")
 	}
 
 	for _, secret := range unknown {
-		diagnostics.AddAttributeWarning(attributePath(secret), entryResource.warningSummary("Secret may be removed: "+attributePath(secret).String(), plan),
+		diagnostics.AddWarning(entryResource.warningSummary("Secret may be removed: "+attributePath(secret).String(), plan),
 			attributePath(secret).String()+" is known only at apply, such as one built from another resource. If it resolves to "+
 				"null, the "+entryResource.catalogType.name+" is published without it and Estuary deletes the stored value, which "+
 				"Terraform can't restore.")

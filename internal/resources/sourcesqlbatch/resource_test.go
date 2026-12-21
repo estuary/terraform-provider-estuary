@@ -114,7 +114,7 @@ const redshiftBatchTunnelLive string = `
 					sshForwarding:
 						sshEndpoint: ssh://ec2-user@bastion.example.com:22
 						privateKey_sops: ENC[AES256_GCM,data:ghi,type:str]
-						knownHosts: bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3
+						knownHosts: bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX
 				sops:
 					mac: ENC[AES256_GCM,data:def,type:str]
 					encrypted_suffix: _sops
@@ -197,7 +197,7 @@ func TestSQLBatchImportBehindAnSSHTunnelPlansOnlyItsSecrets(test *testing.T) {
 		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
 			SSHEndpoint: "ssh://ec2-user@bastion.example.com:22",
 			PrivateKey:  "<private-key>",
-			KnownHosts:  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3",
+			KnownHosts:  "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX",
 		}},
 	}
 
@@ -257,4 +257,114 @@ func TestSQLBatchSecretsAreWriteOnly(test *testing.T) {
 		resourcetest.ConfigPath("password"),
 		resourcetest.ConfigPath("network_tunnel", "ssh_forwarding", "private_key"),
 	)
+}
+
+// mysqlSecretsLive is a capture through an SSH tunnel, without bindings.
+const mysqlSecretsLive string = `
+	endpoint:
+		connector:
+			image: ghcr.io/estuary/source-mysql-batch:v1
+			config:
+				address: db.example.com:3306
+				user: flow_capture
+				networkTunnel:
+					sshForwarding:
+						sshEndpoint: ssh://ec2-user@bastion.example.com:22
+						skipHostKeyVerification: true
+	bindings: []
+	expectPubId: "11:22:33:44:55:66:77:88"
+`
+
+// TestMySQLDiagnosticsHideSecrets checks that no diagnostic quotes a secret or names an attribute whose source holds
+// one, which Terraform would print.
+func TestMySQLDiagnosticsHideSecrets(test *testing.T) {
+	var unverified mysqlbatch.Config = mysqlbatch.Config{
+		Connection: sqlbatch.Connection{Address: "flow_capture:hunter2@db.example.com:3306", User: "flow_capture"},
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint: "ssh://ec2-user@bastion.example.com:22",
+			PrivateKey:  "-----BEGIN OPENSSH PRIVATE KEY-----\nhunter2\n-----END OPENSSH PRIVATE KEY-----",
+		}},
+	}
+
+	var tunnelPassword mysqlbatch.Config = mysqlbatch.Config{
+		Connection: sqlbatch.Connection{Address: "db.example.com:3306", User: "flow_capture", Password: "hunter2"},
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint:             "ssh://ec2-user:hunter2@bastion.example.com:22",
+			PrivateKey:              "-----BEGIN OPENSSH PRIVATE KEY-----\nhunter2\n-----END OPENSSH PRIVATE KEY-----",
+			SkipHostKeyVerification: true,
+		}},
+	}
+
+	entry := resourcetest.NewCapture[mysqlbatch.Config, mysqlbatch.Resource](test, NewMySQL, mysql, mysqlSecretsLive)
+
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/shop/source-mysql-batch", false)
+
+	entry.AssertDiagnosticsHideSecrets(test, "acmeCo/shop", builder.CaptureSpec[mysqlbatch.Config, mysqlbatch.Resource]{
+		Endpoint: endpoint.ConnectorSpec[mysqlbatch.Config]{Connector: endpoint.Connector[mysqlbatch.Config]{Image: mysqlbatch.Image, Config: unverified}},
+	}, state, "hunter2", "Invalid configuration", "Credentials in connection string", "Secret changed", "Secret removed")
+
+	entry.AssertDiagnosticsHideSecrets(test, "acmeCo/shop", builder.CaptureSpec[mysqlbatch.Config, mysqlbatch.Resource]{
+		Endpoint: endpoint.ConnectorSpec[mysqlbatch.Config]{Connector: endpoint.Connector[mysqlbatch.Config]{Image: mysqlbatch.Image, Config: tunnelPassword}},
+	}, state, "hunter2", "Password in connection string", "Secret changed")
+}
+
+// redshiftSecretsLive is a capture through an SSH tunnel, without bindings.
+const redshiftSecretsLive string = `
+	endpoint:
+		connector:
+			image: ghcr.io/estuary/source-redshift-batch:v1
+			config:
+				address: db.example.com:5439
+				user: flow_capture
+				database: dev
+				networkTunnel:
+					sshForwarding:
+						sshEndpoint: ssh://ec2-user@bastion.example.com:22
+						skipHostKeyVerification: true
+	bindings: []
+	expectPubId: "11:22:33:44:55:66:77:88"
+`
+
+// TestRedshiftDiagnosticsHideSecrets checks that no diagnostic quotes a secret or names an attribute whose source holds
+// one, which Terraform would print.
+func TestRedshiftDiagnosticsHideSecrets(test *testing.T) {
+	var unverified redshiftbatch.Config = redshiftbatch.Config{
+		Connection: sqlbatch.Connection{Address: "flow_capture:hunter2@db.example.com:5439", User: "flow_capture"},
+		Database:   "dev",
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint: "ssh://ec2-user@bastion.example.com:22",
+			PrivateKey:  "-----BEGIN OPENSSH PRIVATE KEY-----\nhunter2\n-----END OPENSSH PRIVATE KEY-----",
+		}},
+	}
+
+	var tunnelPassword redshiftbatch.Config = redshiftbatch.Config{
+		Connection: sqlbatch.Connection{Address: "db.example.com:5439", User: "flow_capture", Password: "hunter2"},
+		Database:   "dev",
+		NetworkTunnel: &endpoint.NetworkTunnel{SSHForwarding: &endpoint.SSHForwarding{
+			SSHEndpoint:             "ssh://ec2-user:hunter2@bastion.example.com:22",
+			PrivateKey:              "-----BEGIN OPENSSH PRIVATE KEY-----\nhunter2\n-----END OPENSSH PRIVATE KEY-----",
+			SkipHostKeyVerification: true,
+		}},
+	}
+
+	entry := resourcetest.NewCapture[redshiftbatch.Config, redshiftbatch.Resource](test, NewRedshift, redshift, redshiftSecretsLive)
+
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/shop/source-redshift-batch", false)
+
+	entry.AssertDiagnosticsHideSecrets(test, "acmeCo/shop", builder.CaptureSpec[redshiftbatch.Config, redshiftbatch.Resource]{
+		Endpoint: endpoint.ConnectorSpec[redshiftbatch.Config]{Connector: endpoint.Connector[redshiftbatch.Config]{Image: redshiftbatch.Image, Config: unverified}},
+	}, state, "hunter2", "Invalid configuration", "Credentials in connection string", "Secret changed", "Secret removed")
+
+	entry.AssertDiagnosticsHideSecrets(test, "acmeCo/shop", builder.CaptureSpec[redshiftbatch.Config, redshiftbatch.Resource]{
+		Endpoint: endpoint.ConnectorSpec[redshiftbatch.Config]{Connector: endpoint.Connector[redshiftbatch.Config]{Image: redshiftbatch.Image, Config: tunnelPassword}},
+	}, state, "hunter2", "Password in connection string", "Secret changed")
+}
+
+// TestHostKeyRule checks the SSH host key rule on the tunnel of each sample.
+func TestHostKeyRule(test *testing.T) {
+	var mysqlSamples map[string]builder.CaptureSpec[mysqlbatch.Config, mysqlbatch.Resource] = resourcetest.CaptureSamples[builder.CaptureSpec[mysqlbatch.Config, mysqlbatch.Resource]](test, "../../catalog/capture/mysqlbatch/testdata")
+	var redshiftSamples map[string]builder.CaptureSpec[redshiftbatch.Config, redshiftbatch.Resource] = resourcetest.CaptureSamples[builder.CaptureSpec[redshiftbatch.Config, redshiftbatch.Resource]](test, "../../catalog/capture/redshiftbatch/testdata")
+
+	resourcetest.NewCapture[mysqlbatch.Config, mysqlbatch.Resource](test, NewMySQL, mysql, mysqlSecretsLive).AssertHostKeyRule(test, mysqlSamples)
+	resourcetest.NewCapture[redshiftbatch.Config, redshiftbatch.Resource](test, NewRedshift, redshift, redshiftSecretsLive).AssertHostKeyRule(test, redshiftSamples)
 }

@@ -401,10 +401,8 @@ func TestResourceModifyPlanSecretsHash(test *testing.T) {
 		}
 
 		if expected.warn {
-			warning, isAttribute := warnings[0].(diag.DiagnosticWithPath)
-
-			if !isAttribute || !warning.Path().Equal(path.Root("config").AtName("password")) || !strings.Contains(warning.Detail(), "config.password") {
-				test.Errorf("%s: warning = %v, want it at config.password", name, warnings[0])
+			if _, located := warnings[0].(diag.DiagnosticWithPath); located || !strings.HasPrefix(warnings[0].Detail(), "config.password ") {
+				test.Errorf("%s: warning = %v, want it without an attribute path, naming config.password", name, warnings[0])
 			}
 		}
 	}

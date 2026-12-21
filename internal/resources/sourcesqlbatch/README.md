@@ -107,7 +107,7 @@ resource "estuary_source_redshift_batch" "warehouse" {
       ssh_forwarding = {
         ssh_endpoint = "ssh://ec2-user@bastion.example.com:22"
         private_key  = var.ssh_private_key
-        known_hosts  = "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEIRMIiR7cvQDlXGmb8M79e91E+1/N1D4H4K3nTcdJG3"
+        known_hosts  = "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX"
       }
     }
   }
@@ -205,11 +205,11 @@ Backfill control of the whole capture, as the dashboard's **Backfill** button an
 | `ssh_forwarding.ssh_endpoint` | String | Yes | Endpoint of the SSH server, in the form `ssh://user@hostname[:port]`. The plan rejects a password in it, such as `user:password@`, as state and logs would hold it in plain text: authenticate with `private_key`. A password found in the live value shows as `***`. |
 | `ssh_forwarding.private_key` | String | Yes | Private key used to connect to the SSH server. Write-only, see the note above. |
 | `ssh_forwarding.private_key_hash` | String | Read-only | Salted hash of `private_key`, used to detect when it changes. |
-| `ssh_forwarding.known_hosts` | String | Without `skip_host_key_verification` | Host keys of the SSH server the connector verifies it against, in OpenSSH `known_hosts` format, one per line, as `ssh-keyscan` prints them (e.g., `[bastion.example.com]:2222 ssh-ed25519 AAAA...`). Set either `known_hosts` or `skip_host_key_verification`. |
-| `ssh_forwarding.skip_host_key_verification` | Bool | Without `known_hosts` | Connects without verifying the host key of the SSH server, which leaves the connection open to man-in-the-middle attacks. Set either `known_hosts` or `skip_host_key_verification`. |
+| `ssh_forwarding.known_hosts` | String | Without `skip_host_key_verification = true` | Host keys of the SSH server the connector verifies it against, in OpenSSH `known_hosts` format, one per line, as `ssh-keyscan` prints them (e.g., `[bastion.example.com]:2222 ssh-ed25519 AAAA...`). Every line must be a host key entry, a comment or blank, with at least one entry. Leave it out rather than empty or blank. Set `known_hosts` or `skip_host_key_verification = true`, not both. |
+| `ssh_forwarding.skip_host_key_verification` | Bool | Without `known_hosts` | Connects without verifying the host key of the SSH server, which leaves the connection open to man-in-the-middle attacks. Set `skip_host_key_verification = true` or `known_hosts`, not both; `false` is the same as leaving it out. |
 
 > [!TIP]
-> The plan rejects a tunnel with an `ssh_endpoint` and both or neither of `known_hosts` and `skip_host_key_verification`, or with a `known_hosts` that has no host key entries or a line that isn't one, as the connector does when the task is published. A task that ran before host keys were required may skip verification through a setting Estuary sealed with its secrets, which an import or refresh doesn't show: set `known_hosts` to verify the SSH server, or `skip_host_key_verification = true` to keep skipping it.
+> The plan requires exactly one of `known_hosts` or `skip_host_key_verification = true` when `ssh_endpoint` is set, as the connector does when the task is published. `known_hosts` must contain at least one valid host key entry, and every other line must be a comment or blank. Leave `known_hosts` out rather than setting it empty or blank: the connector reads that as unset, and the plan rejects it. A task that ran before host keys were required may skip verification through a setting Estuary keeps in the task's sops metadata, which an import or refresh doesn't show: set `known_hosts` to verify the SSH server, or `skip_host_key_verification = true` to keep skipping it.
 
 ### `config.advanced`
 

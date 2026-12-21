@@ -4,10 +4,18 @@ User-facing changes to the Estuary Terraform provider, newest first. Each releas
 
 ## Unreleased
 
+## 0.1.3 (December 21, 2026)
+
 FEATURES:
 
 * **New Resource:** `estuary_materialization_bigquery`
 * **New Resource:** `estuary_materialization_clickhouse`
+
+NOTES:
+
+* resource/estuary_materialization_bigquery and estuary_materialization_clickhouse: Table names, and BigQuery dataset names, are case-sensitive, so `Orders` and `orders` are two tables. Changing only the case of a binding's table moves it to a new table, which the connector backfills from the start of the collection.
+* resource/estuary_materialization_bigquery: Importing a materialization whose live config keeps the service account key at the top level needs the key again under `config.credentials.credentials_json` on the first apply.
+* provider: Built with Go 1.27.5 and updated `golang.org/x` dependencies, which fix vulnerabilities in their earlier versions.
 
 ## 0.1.2 (December 4, 2026)
 

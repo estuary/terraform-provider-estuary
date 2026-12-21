@@ -28,6 +28,8 @@ type taggedSpec struct {
 	TokenURL    string            `yaml:"tokenUrl" secret:"false"`
 	Merge       bool              `yaml:"merge,omitempty"`
 	Append      string            `yaml:"append" x-delta-updates:"true"`
+	Rule        bool              `yaml:"rule,omitempty" validate:"input"`
+	Unread      string            `yaml:"unread" validate:"output"`
 	Inlined     struct{}          `yaml:",inline"`
 }
 
@@ -145,6 +147,8 @@ func TestValidateTags(test *testing.T) {
 		"Counter":    false,
 		"Delta":      true,
 		"Append":     false,
+		"Rule":       true,
+		"Unread":     false,
 	}
 
 	for name, valid := range expectations {
@@ -169,6 +173,22 @@ func TestFieldCredentials(test *testing.T) {
 
 		if got := catalog.FieldCredentials(field); got != want {
 			test.Errorf("%s: FieldCredentials = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestValidateInputField(test *testing.T) {
+	expectations := map[string]bool{
+		"Rule":    true,
+		"Unread":  false,
+		"Address": false,
+	}
+
+	for name, want := range expectations {
+		field, _ := reflect.TypeOf(taggedSpec{}).FieldByName(name)
+
+		if got := catalog.ValidateInputField(field); got != want {
+			test.Errorf("%s: ValidateInputField = %v, want %v", name, got, want)
 		}
 	}
 }

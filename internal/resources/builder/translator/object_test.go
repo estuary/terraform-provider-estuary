@@ -395,6 +395,11 @@ func TestObjectValidatesSpecRules(test *testing.T) {
 		"only comments":         {values: map[string]attr.Value{"known_hosts": types.StringValue("# bastion")}, valid: false},
 		"empty tunnel":          {values: map[string]attr.Value{"ssh_endpoint": types.StringValue(""), "private_key": types.StringValue("")}, valid: true},
 		"unknown SSH endpoint":  {values: map[string]attr.Value{"ssh_endpoint": types.StringUnknown()}, valid: true},
+		"unknown verification":  {values: map[string]attr.Value{"skip_host_key_verification": types.BoolUnknown()}, valid: true},
+		"blank, skipped":        {values: map[string]attr.Value{"known_hosts": types.StringValue(" \n"), "skip_host_key_verification": types.BoolValue(true)}, valid: false},
+		"unknown key, neither":  {values: map[string]attr.Value{"private_key": types.StringUnknown()}, valid: false},
+		"unknown key, both":     {values: map[string]attr.Value{"private_key": types.StringUnknown(), "known_hosts": types.StringValue(hostKey), "skip_host_key_verification": types.BoolValue(true)}, valid: false},
+		"unknown key, skipped":  {values: map[string]attr.Value{"private_key": types.StringUnknown(), "skip_host_key_verification": types.BoolValue(true)}, valid: true},
 	}
 
 	for name, expectation := range expectations {

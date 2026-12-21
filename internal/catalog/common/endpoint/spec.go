@@ -21,20 +21,22 @@ type ConnectorSpec[C any] struct {
 
 // SSHForwarding identifies the SSH server tunneling the connection to the endpoint, and how its host key is verified.
 type SSHForwarding struct {
-	SSHEndpoint             string `yaml:"sshEndpoint" credentials:"password" description:"Endpoint of the SSH server, in the form ssh://user@hostname[:port]. The plan rejects a password in it, such as user:password@, as state and logs would hold it in plain text: authenticate with private_key. A password found in the live value shows as ***."`
+	SSHEndpoint             string `yaml:"sshEndpoint" validate:"input" credentials:"password" description:"Endpoint of the SSH server, in the form ssh://user@hostname[:port]. The plan rejects a password in it, such as user:password@, as state and logs would hold it in plain text: authenticate with private_key. A password found in the live value shows as ***."`
 	PrivateKey              string `yaml:"privateKey" description:"Private key used to connect to the SSH server. Write-only."`
-	KnownHosts              string `yaml:"knownHosts,omitempty" description:"Host keys of the SSH server the connector verifies it against, in OpenSSH known_hosts format, one per line, as ssh-keyscan prints them (e.g., '[bastion.example.com]:2222 ssh-ed25519 AAAA...'). Set either known_hosts or skip_host_key_verification."`
-	SkipHostKeyVerification bool   `yaml:"skipHostKeyVerification,omitempty" description:"Connects without verifying the host key of the SSH server, which leaves the connection open to man-in-the-middle attacks. Set either known_hosts or skip_host_key_verification."`
+	KnownHosts              string `yaml:"knownHosts,omitempty" validate:"input" description:"Host keys of the SSH server the connector verifies it against, in OpenSSH known_hosts format, one per line, as ssh-keyscan prints them (e.g., '[bastion.example.com]:2222 ssh-ed25519 AAAA...'). Set either known_hosts or skip_host_key_verification."`
+	SkipHostKeyVerification bool   `yaml:"skipHostKeyVerification,omitempty" validate:"input" description:"Connects without verifying the host key of the SSH server, which leaves the connection open to man-in-the-middle attacks. Set either known_hosts or skip_host_key_verification."`
 }
 
-// Validate requires valid known_hosts entries and either known_hosts or skip_host_key_verification on a tunnel with an
-// SSH endpoint, as the connectors do: they skip a tunnel without one.
+// Validate requires either known_hosts or skip_host_key_verification on a tunnel with an SSH endpoint, as the connectors
+// do: they skip a tunnel without one. A set known_hosts needs host key entries, even beside skip_host_key_verification.
 func (forwarding SSHForwarding) Validate() error {
 	if forwarding.SSHEndpoint == "" {
 		return nil
 	}
 
-	var hasKnownHosts bool = strings.TrimSpace(forwarding.KnownHosts) != ""
+	// The connectors read a blank known_hosts as unset. Only an empty one counts as unset here, so the plan rejects a
+	// blank one instead of publishing a value that verifies nothing beside skip_host_key_verification.
+	var hasKnownHosts bool = forwarding.KnownHosts != ""
 
 	if hasKnownHosts {
 		if err := validateKnownHosts(forwarding.KnownHosts); err != nil {
@@ -84,7 +86,7 @@ func validateKnownHosts(content string) error {
 	}
 
 	if entries == 0 {
-		return errors.New("known_hosts has only comments or blank lines. Set it to the output of ssh-keyscan")
+		return errors.New("known_hosts has no host key entries, only comments or blank lines. Set it to the output of ssh-keyscan, or remove it")
 	}
 
 	return nil

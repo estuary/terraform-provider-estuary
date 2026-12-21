@@ -292,7 +292,7 @@ resource "estuary_materialization_rds_postgres" "private" {
 | `ssh_forwarding.skip_host_key_verification` | Bool | Without `known_hosts` | Connects without verifying the host key of the SSH server, which leaves the connection open to man-in-the-middle attacks. Set either `known_hosts` or `skip_host_key_verification`. |
 
 > [!TIP]
-> The plan rejects a tunnel with an `ssh_endpoint` and both or neither of `known_hosts` and `skip_host_key_verification`, or with a `known_hosts` line that isn't a host key entry, as the connector does when the task is published. A task that ran before host keys were required may skip verification through a setting Estuary sealed with its secrets, which an import or refresh doesn't show: set `known_hosts` to verify the SSH server, or `skip_host_key_verification = true` to keep skipping it.
+> The plan rejects a tunnel with an `ssh_endpoint` and both or neither of `known_hosts` and `skip_host_key_verification`, or with a `known_hosts` that has no host key entries or a line that isn't one, as the connector does when the task is published. A task that ran before host keys were required may skip verification through a setting Estuary sealed with its secrets, which an import or refresh doesn't show: set `known_hosts` to verify the SSH server, or `skip_host_key_verification = true` to keep skipping it.
 
 ### `config.advanced`
 

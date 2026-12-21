@@ -37,6 +37,7 @@ type BindingsIdentifier interface {
 }
 
 // Validator is implemented by spec structs with rules across their fields, which the connector enforces at publish.
+// Validate reads only the fields tagged validate:"input".
 type Validator interface {
 	Validate() error
 }

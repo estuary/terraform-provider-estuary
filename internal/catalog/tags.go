@@ -54,6 +54,11 @@ func BackfillModeField(field reflect.StructField) bool {
 	return stringField(field) && field.Tag.Get("backfill") == "mode"
 }
 
+// ValidateInputField reports whether a catalog.Validator reads a field, by its validate:"input" tag.
+func ValidateInputField(field reflect.StructField) bool {
+	return field.Tag.Get("validate") == "input"
+}
+
 // DeltaUpdatesField reports whether a bool field is a binding resource's delta updates, by its connector x-delta-updates:"true" tag.
 func DeltaUpdatesField(field reflect.StructField) bool {
 	return field.Type.Kind() == reflect.Bool && field.Tag.Get("x-delta-updates") == "true"
@@ -119,7 +124,7 @@ func FieldCredentials(field reflect.StructField) Credentials {
 }
 
 // ValidateTags rejects secret, enum, credentials, backfill, x-schema-name, x-collection-name and x-default-namespace tags
-// on non-string fields, x-delta-updates tags on non-bool fields, and unknown credentials tags.
+// on non-string fields, x-delta-updates tags on non-bool fields, and unknown credentials and validate tags.
 func ValidateTags(field reflect.StructField) error {
 	for _, tag := range []string{"secret", "enum", "credentials", "backfill", "x-schema-name", "x-collection-name", "x-default-namespace"} {
 		if _, found := field.Tag.Lookup(tag); found && !stringField(field) {
@@ -133,6 +138,10 @@ func ValidateTags(field reflect.StructField) error {
 
 	if credentials, found := field.Tag.Lookup("credentials"); found && Credentials(credentials) != CredentialsForbidden && Credentials(credentials) != CredentialsPassword {
 		return fmt.Errorf("field %s: credentials tag must be %q or %q, not %q", field.Name, CredentialsForbidden, CredentialsPassword, credentials)
+	}
+
+	if validate, found := field.Tag.Lookup("validate"); found && validate != "input" {
+		return fmt.Errorf("field %s: validate tag must be %q, not %q", field.Name, "input", validate)
 	}
 
 	return nil

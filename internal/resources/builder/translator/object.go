@@ -176,7 +176,7 @@ func (object *Object) terraformValue(value any, valueType tftypes.Type) (tftypes
 	return tftypes.NewValue(valueType, attributes), nil
 }
 
-// specValidator rejects a configured object its spec struct's catalog.Validator rejects, skipping values not known yet.
+// specValidator rejects a configured object its spec struct's catalog.Validator rejects.
 type specValidator struct {
 	object *Object
 }
@@ -192,7 +192,7 @@ func (check specValidator) MarkdownDescription(ctx context.Context) string {
 func (check specValidator) ValidateObject(ctx context.Context, validateReq validator.ObjectRequest, validateResp *validator.ObjectResponse) {
 	value, err := validateReq.ConfigValue.ToTerraformValue(ctx)
 
-	if err != nil || value.IsNull() || !value.IsFullyKnown() {
+	if err != nil || value.IsNull() || !value.IsKnown() {
 		return
 	}
 
@@ -203,11 +203,31 @@ func (check specValidator) ValidateObject(ctx context.Context, validateReq valid
 	}
 }
 
-// validate decodes value into the spec struct and runs its catalog.Validator.
+// validate decodes value into the spec struct and runs its catalog.Validator. It reads unknown attributes as null, and
+// skips the rules while an attribute they read, tagged validate:"input", is unknown.
 func (object *Object) validate(value tftypes.Value) error {
+	var attributes map[string]tftypes.Value
 	var decoded reflect.Value = reflect.New(object.structType)
 
-	specValue, err := object.SpecValue(value)
+	if err := value.As(&attributes); err != nil {
+		return err
+	}
+
+	for _, child := range object.children {
+		var attribute tftypes.Value = attributes[child.field.attribute]
+
+		if attribute.IsFullyKnown() {
+			continue
+		}
+
+		if child.field.validateInput {
+			return nil
+		}
+
+		attributes[child.field.attribute] = tftypes.NewValue(attribute.Type(), nil)
+	}
+
+	specValue, err := object.specValue(tftypes.NewValue(value.Type(), attributes))
 
 	if err != nil {
 		return err

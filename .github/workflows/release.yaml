@@ -31,6 +31,9 @@ jobs:
           go-version-file: 'go.mod'
           cache: false
 
+      - name: Prepare release notes
+        run: go run ./tools/releasenotes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
+
       - name: Import GPG key
         uses: crazy-max/ghaction-import-gpg@v7.0.0
         id: import_gpg
@@ -42,7 +45,7 @@ jobs:
         uses: goreleaser/goreleaser-action@v7.3.0
         with:
           version: v2.19.0 # Pinned: runs with the signing key loaded.
-          args: release --clean
+          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
         env:
           # GitHub sets the GITHUB_TOKEN secret automatically.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

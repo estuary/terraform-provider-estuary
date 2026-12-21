@@ -320,5 +320,6 @@ Releases are cut by pushing a version tag on `main`. Only release maintainers ca
    ```
 
 3. The push starts the `Release` workflow. Approve its run in the `release` environment, which holds the signing key.
-4. The workflow refuses tags whose commit isn't on `main`. It then builds the provider for every platform, signs the checksums with the Estuary GPG key and publishes a GitHub Release.
-5. The Terraform Registry picks up the GitHub Release within a few minutes. Terraform downloads the provider from that release, so never delete one that was published.
+4. The workflow checks that the tag's commit is on `main` and that [CHANGELOG.md](CHANGELOG.md) has one nonempty entry for the version. It uses that entry as the GitHub release notes and links new resources and data sources to their versioned Registry docs. To preview the notes locally, run `go run ./tools/releasenotes v0.2.0`.
+5. The workflow builds the provider for every platform, signs the checksums with the Estuary GPG key and publishes a GitHub Release.
+6. The Terraform Registry picks up the GitHub Release within a few minutes. Terraform downloads the provider from that release, so never delete one that was published.

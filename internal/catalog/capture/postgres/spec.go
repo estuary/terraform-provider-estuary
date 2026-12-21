@@ -77,7 +77,7 @@ type Advanced struct {
 // Credentials is the database authentication of the capture, with the RDS endpoint AWS IAM tokens are generated for.
 type Credentials struct {
 	auth.DatabaseCredentials `yaml:",inline"`
-	AWSRDSEndpoint           string `yaml:"aws_rds_endpoint,omitempty" description:"Host or host:port of the RDS or Aurora endpoint the connector generates its authentication tokens for, with 'AWSIAM'. Only needed when address points at something in front of the database, such as a PrivateLink endpoint or a load balancer. Defaults to address. The port defaults to 5432."`
+	AWSRDSEndpoint           string `yaml:"aws_rds_endpoint,omitempty" credentials:"forbidden" description:"Host or host:port of the RDS or Aurora endpoint the connector generates its authentication tokens for, with 'AWSIAM'. Only needed when address points at something in front of the database, such as a PrivateLink endpoint or a load balancer. Defaults to address. The port defaults to 5432. The plan rejects credentials in it, such as user:password@ or a password, token, API key or signature option, as state and logs would hold them in plain text. Credentials found in the live value show as ***."`
 }
 
 // Config is the source-postgres configuration shared by every image variant. Password is the deprecated form of

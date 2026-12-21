@@ -1,6 +1,7 @@
 package sourcepostgres
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -12,6 +13,11 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/resources/builder"
 	"github.com/estuary/terraform-provider-estuary/internal/resources/resourcetest"
 	"github.com/estuary/terraform-provider-estuary/internal/utils"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
@@ -104,5 +110,42 @@ func TestRDSApplyPublishesAChangedRDSEndpoint(test *testing.T) {
 
 	if credentials := utils.Lookup(published, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey, "credentials"); !reflect.DeepEqual(credentials, want) {
 		test.Errorf("published credentials = %v, want the configured RDS endpoint, %v", credentials, want)
+	}
+}
+
+func TestRDSEndpointRejectsCredentials(test *testing.T) {
+	var ctx context.Context = context.Background()
+	var schemaResp resource.SchemaResponse
+
+	NewRDS().Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+
+	config, _ := schemaResp.Schema.Attributes["config"].(schema.SingleNestedAttribute)
+	credentials, _ := config.Attributes["credentials"].(schema.SingleNestedAttribute)
+	rdsEndpoint, _ := credentials.Attributes["aws_rds_endpoint"].(schema.StringAttribute)
+
+	expectations := map[string]struct {
+		value string
+		valid bool
+	}{
+		"host":            {value: "my-instance.123456789.us-east-1.rds.amazonaws.com", valid: true},
+		"host and port":   {value: "my-instance.123456789.us-east-1.rds.amazonaws.com:5432", valid: true},
+		"user info":       {value: "flow_capture:secret@my-instance.123456789.us-east-1.rds.amazonaws.com:5432", valid: false},
+		"password option": {value: "my-instance.123456789.us-east-1.rds.amazonaws.com:5432?password=secret", valid: false},
+	}
+
+	if len(rdsEndpoint.Validators) == 0 {
+		test.Fatal("aws_rds_endpoint has no validators, want the credentials check")
+	}
+
+	for name, expected := range expectations {
+		var validateResp validator.StringResponse
+
+		for _, check := range rdsEndpoint.Validators {
+			check.ValidateString(ctx, validator.StringRequest{Path: path.Root("aws_rds_endpoint"), ConfigValue: types.StringValue(expected.value)}, &validateResp)
+		}
+
+		if validateResp.Diagnostics.HasError() == expected.valid {
+			test.Errorf("%s: diagnostics = %v, want valid = %v", name, validateResp.Diagnostics, expected.valid)
+		}
 	}
 }

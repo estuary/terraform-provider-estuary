@@ -229,7 +229,7 @@ Backfill control of the whole capture, as the dashboard's **Backfill** button an
 | `password_hash` | String | Read-only | Salted hash of `password`, used to detect when it changes. |
 | `aws_region` | String | With `AWSIAM` | AWS region of the cluster or instance (e.g., `us-east-1`). |
 | `aws_role_arn` | String | With `AWSIAM` | ARN of the IAM role Estuary assumes to connect, see the [AWS IAM guide](https://docs.estuary.dev/guides/iam-auth/aws/). |
-| `aws_rds_endpoint` | String | No | Host or `host:port` of the RDS or Aurora endpoint the connector generates its authentication tokens for, with `AWSIAM`. Only needed when `address` points at something in front of the database, such as a PrivateLink endpoint or a load balancer. Defaults to `address`. The port defaults to 5432. |
+| `aws_rds_endpoint` | String | No | Host or `host:port` of the RDS or Aurora endpoint the connector generates its authentication tokens for, with `AWSIAM`. Only needed when `address` points at something in front of the database, such as a PrivateLink endpoint or a load balancer. Defaults to `address`. The port defaults to 5432. The plan rejects credentials in it, such as `user:password@` or a password, token, API key or signature option, as state and logs would hold them in plain text. Credentials found in the live value show as `***`. |
 | `gcp_service_account_to_impersonate` | String | With `GCPIAM` | Email of the Google Cloud service account used for IAM authentication. |
 | `gcp_workload_identity_pool_audience` | String | With `GCPIAM` | Audience of the workload identity pool, in the form `//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/<pool>/providers/<provider>`. |
 | `azure_client_id` | String | With `AzureIAM` | Client ID of the Azure app registration used for Microsoft Entra authentication. |
@@ -264,7 +264,7 @@ Backfill control of the whole capture, as the dashboard's **Backfill** button an
 | `ssh_forwarding.skip_host_key_verification` | Bool | Without `known_hosts` | Connects without verifying the host key of the SSH server, which leaves the connection open to man-in-the-middle attacks. Set either `known_hosts` or `skip_host_key_verification`. |
 
 > [!TIP]
-> The connector rejects a tunnel with both or neither of `known_hosts` and `skip_host_key_verification` when the task is published, so the apply fails. A task that ran before host keys were required may skip verification through a setting Estuary sealed with its secrets, which an import or refresh doesn't show: set `known_hosts` to verify the SSH server, or `skip_host_key_verification = true` to keep skipping it.
+> The connector rejects a tunnel with both or neither of `known_hosts` and `skip_host_key_verification` when the task is published, so the apply fails. Estuary may have set `skip_host_key_verification` on the tunnel of a task that ran before host keys were required, and an import or refresh shows it: keep `skip_host_key_verification = true` in the configuration, or replace it with `known_hosts` to verify the SSH server.
 
 ### `config.advanced`
 

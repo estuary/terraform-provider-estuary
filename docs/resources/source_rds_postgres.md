@@ -273,7 +273,7 @@ Required:
 
 Optional:
 
-- `aws_rds_endpoint` (String) Host or host:port of the RDS or Aurora endpoint the connector generates its authentication tokens for, with 'AWSIAM'. Only needed when address points at something in front of the database, such as a PrivateLink endpoint or a load balancer. Defaults to address. The port defaults to 5432.
+- `aws_rds_endpoint` (String) Host or host:port of the RDS or Aurora endpoint the connector generates its authentication tokens for, with 'AWSIAM'. Only needed when address points at something in front of the database, such as a PrivateLink endpoint or a load balancer. Defaults to address. The port defaults to 5432. The plan rejects credentials in it, such as user:password@ or a password, token, API key or signature option, as state and logs would hold them in plain text. Credentials found in the live value show as ***.
 - `aws_region` (String) AWS region of the database (e.g., 'us-east-1'), with 'AWSIAM'.
 - `aws_role_arn` (String) ARN of the IAM role Estuary assumes to connect, with 'AWSIAM'. See https://docs.estuary.dev/guides/iam-auth/aws/.
 - `azure_client_id` (String) Client ID of the Azure app registration used for Microsoft Entra authentication, with 'AzureIAM'.

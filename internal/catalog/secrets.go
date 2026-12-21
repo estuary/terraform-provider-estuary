@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/estuary/terraform-provider-estuary/internal/utils"
 )
 
 const sopsKey string = "sops"
@@ -14,7 +16,12 @@ const encryptedSuffix string = "_sops"
 
 const encryptedPrefix string = "ENC["
 
-// WithoutSecrets returns a copy of the spec without sops metadata and encrypted values, which can't be decrypted.
+// overlaidSettings are the paths, within a sealed config, of the settings WithoutSecrets reads from the sops overlay,
+// where Estuary pinned skipHostKeyVerification on the SSH tunnels it had before host keys were required.
+var overlaidSettings [][]string = [][]string{{"networkTunnel", "sshForwarding", "skipHostKeyVerification"}}
+
+// WithoutSecrets returns a copy of the spec without sops metadata and encrypted values, which can't be decrypted, and
+// with the overlaidSettings its sops overlay sets.
 func WithoutSecrets(spec map[string]any) map[string]any {
 	stripped, _ := withoutSecrets(spec).(map[string]any)
 
@@ -34,6 +41,8 @@ func withoutSecrets(value any) any {
 			stripped[key] = withoutSecrets(nested)
 		}
 
+		withOverlaidSettings(stripped, utils.Lookup(typed, sopsKey, "overlay"))
+
 		return stripped
 	case []any:
 		var stripped []any = make([]any, len(typed))
@@ -46,6 +55,22 @@ func withoutSecrets(value any) any {
 	}
 
 	return value
+}
+
+// withOverlaidSettings sets in config each of the overlaidSettings the overlay holds, when config has the object it
+// belongs to.
+func withOverlaidSettings(config map[string]any, overlay map[string]any) {
+	for _, setting := range overlaidSettings {
+		var parent []string = setting[:len(setting)-1]
+		var key string = setting[len(setting)-1]
+
+		value, found := utils.Lookup(overlay, parent...)[key]
+		var object map[string]any = utils.Lookup(config, parent...)
+
+		if found && object != nil {
+			object[key] = value
+		}
+	}
 }
 
 // encryptedField reports whether a field holds a value sops encrypted: named with the encrypted suffix, or wrapped.

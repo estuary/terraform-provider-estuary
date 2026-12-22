@@ -8,14 +8,22 @@ BREAKING CHANGES:
 
 * resource/estuary_source_postgres, estuary_source_mysql, estuary_source_mongodb, estuary_source_amazon_documentdb, estuary_source_mysql_batch, estuary_source_redshift_batch, estuary_materialization_postgres, estuary_materialization_mysql (and their Aurora and RDS variants): The plan rejects an SSH tunnel with an `ssh_endpoint` unless it sets exactly one of `known_hosts` or `skip_host_key_verification = true`, and a set `known_hosts` has host key entries, with every other line a comment or blank, as the connectors require since December 17, 2026. An empty or blank `known_hosts`, which the connectors read as unset, is rejected even beside `skip_host_key_verification = true`, so a configuration that set one, such as from a variable that defaults to `""`, leaves the attribute out instead. A task that ran before then may skip verification through a setting Estuary keeps in the task's sops metadata, which an import doesn't show, so a configuration that sets neither attribute needs `known_hosts` to verify the SSH server, or `skip_host_key_verification = true` to keep skipping it. Terraform validates the configuration in every command that reads it, `destroy` included, so a tunnel that breaks the rule blocks them until it's fixed.
 
+ENHANCEMENTS:
+
+* `resource/estuary_source_postgres`, `resource/estuary_source_aurora_postgres`, `resource/estuary_source_rds_postgres`: Add `credentials.aws_rds_endpoint`, the RDS or Aurora endpoint the connector generates its AWS IAM tokens for when `address` points at a PrivateLink endpoint or a load balancer.
+
+## 0.1.3 (December 21, 2026)
+
 FEATURES:
 
 * **New Resource:** `estuary_materialization_bigquery`
 * **New Resource:** `estuary_materialization_clickhouse`
 
-ENHANCEMENTS:
+NOTES:
 
-* resource/estuary_source_postgres, estuary_source_aurora_postgres, estuary_source_rds_postgres: Add `credentials.aws_rds_endpoint`, the RDS or Aurora endpoint the connector generates its AWS IAM tokens for when `address` points at a PrivateLink endpoint or a load balancer.
+* `resource/estuary_materialization_bigquery` and `resource/estuary_materialization_clickhouse`: Table names, and BigQuery dataset names, are case-sensitive, so `Orders` and `orders` are two tables. Changing only the case of a binding's table moves it to a new table, which the connector backfills from the start of the collection.
+* `resource/estuary_materialization_bigquery`: Importing a materialization whose live config keeps the service account key at the top level needs the key again under `config.credentials.credentials_json` on the first apply.
+* `provider`: Built with Go 1.27.5 and updated `golang.org/x` dependencies, which fix vulnerabilities in their earlier versions.
 
 ## 0.1.2 (December 4, 2026)
 

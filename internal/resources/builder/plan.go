@@ -1,6 +1,7 @@
 package builder
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"slices"
@@ -11,6 +12,9 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/utils"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
@@ -365,6 +369,53 @@ func (entryResource *entryResource[D, S]) addsBindings(value tftypes.Value) bool
 	spec, decoded := entryResource.spec(value)
 
 	return decoded && addsNewBindings(spec)
+}
+
+// validateRules runs the schema's object validators on the plan, as Terraform applies ignore_changes after validating the
+// configuration. It skips attributes the plan doesn't change, as the apply keeps the live endpoint, see keepSealedEndpoint.
+func (entryResource *entryResource[D, S]) validateRules(ctx context.Context, plan tftypes.Value, state tftypes.Value) diag.Diagnostics {
+	var diagnostics diag.Diagnostics
+	var sameImage bool = blockAttribute(plan, imageAttribute, tftypes.String).Equal(blockAttribute(state, imageAttribute, tftypes.String))
+
+	err := tftypes.Walk(plan, func(path *tftypes.AttributePath, current tftypes.Value) (bool, error) {
+		if sameImage && len(path.Steps()) == 1 {
+			if prior, err := attributeValue(state, path); err == nil && prior.Equal(current) {
+				return false, nil
+			}
+		}
+
+		attribute, err := entryResource.codec.schema.AttributeAtTerraformPath(ctx, path)
+		nested, isNested := attribute.(schema.SingleNestedAttribute)
+
+		if err != nil || !isNested {
+			return true, nil
+		}
+
+		value, err := nested.GetType().ValueFromTerraform(ctx, current)
+
+		if err != nil {
+			return false, err
+		}
+
+		for _, check := range nested.Validators {
+			var validateResp validator.ObjectResponse
+
+			check.ValidateObject(ctx, validator.ObjectRequest{Path: attributePath(path), ConfigValue: value.(types.Object)}, &validateResp)
+
+			for _, diagnostic := range validateResp.Diagnostics {
+				diagnostics.AddError(diagnostic.Summary(), diagnostic.Detail()+".\n\nIf lifecycle.ignore_changes lists any of these "+
+					"attributes, the plan keeps their state value instead of the configured one: remove them from it.")
+			}
+		}
+
+		return true, nil
+	})
+
+	if err != nil {
+		diagnostics.AddError("Validating "+entryResource.catalogType.name+" plan", err.Error())
+	}
+
+	return diagnostics
 }
 
 // validateKeepUnmanagedBindings rejects keep_unmanaged_bindings = false while Estuary may add bindings, as each apply

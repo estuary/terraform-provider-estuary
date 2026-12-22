@@ -631,8 +631,8 @@ func (entry Entry[S]) AssertDiagnosticsHideSecrets(test *testing.T, name string,
 	}
 }
 
-// AssertHostKeyRule checks the SSH host key rule on each sample with a tunnel, and that no error names an attribute,
-// whose source Terraform prints. The image is left out, so the samples of every variant apply.
+// AssertHostKeyRule checks the SSH host key rule on the configuration and plan of each sample with a tunnel, and that no
+// error names an attribute, whose source Terraform prints. The image is left out, so the samples of every variant apply.
 func (entry Entry[S]) AssertHostKeyRule(test *testing.T, samples map[string]S) {
 	test.Helper()
 
@@ -672,6 +672,13 @@ func (entry Entry[S]) AssertHostKeyRule(test *testing.T, samples map[string]S) {
 			if diagnostic.Attribute != nil {
 				test.Errorf("diagnostic %q names %s, whose source Terraform prints", diagnostic.Summary, diagnostic.Attribute)
 			}
+		}
+
+		var planErrors diag.Diagnostics = entry.modifyPlan(test, varied, tftypes.NewValue(varied.Type(), nil)).Diagnostics.Errors()
+
+		// Ignore_changes can leave these values in a plan whose configuration is valid, so the plan checks them too.
+		if !slices.EqualFunc(planErrors, summaries, func(planError diag.Diagnostic, summary string) bool { return planError.Summary() == summary }) {
+			test.Errorf("plan errors %v, want the validation ones, %v", planErrors, summaries)
 		}
 
 		return summaries

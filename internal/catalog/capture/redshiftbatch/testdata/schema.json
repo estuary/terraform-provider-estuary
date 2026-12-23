@@ -91,11 +91,10 @@
                 "type": "string"
               },
               "skipHostKeyVerification": {
-                "description": "Connect without verifying the SSH server's host key.",
+                "description": "Connect without verifying the SSH server's host key. This leaves the task open to man-in-the-middle attacks.",
                 "nonsensitive": true,
                 "title": "Skip Host Key Verification",
-                "type": "boolean",
-                "x-hidden-field": true
+                "type": "boolean"
               },
               "sshEndpoint": {
                 "description": "Endpoint of the remote SSH server that supports tunneling (in the form of ssh://user@hostname[:port])",

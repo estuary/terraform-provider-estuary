@@ -63,6 +63,7 @@ materializations:
                 -----BEGIN RSA PRIVATE KEY-----
                 <private-key>
                 -----END RSA PRIVATE KEY-----
+              skipHostKeyVerification: true
     bindings:
       - resource: { table: orders }
         source: acmeCo/orders

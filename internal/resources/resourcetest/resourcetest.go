@@ -17,10 +17,14 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/spectest"
 	"github.com/estuary/terraform-provider-estuary/internal/resources/builder"
 	"github.com/estuary/terraform-provider-estuary/internal/resources/builder/translator"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"gopkg.in/yaml.v3"
 )
@@ -41,6 +45,12 @@ type Entry[S any] struct {
 	resource resource.Resource
 	schema   schema.Schema
 	value    func(name string, spec S) (tftypes.Value, error)
+}
+
+// Variant is a resource of a connector and the connector its factory builds it for, one per image.
+type Variant struct {
+	Factory   func() resource.Resource
+	Connector builder.Connector
 }
 
 // ResourcePaths returns the table of each binding as its resource path.
@@ -522,6 +532,325 @@ func (entry Entry[S]) AssertWriteOnly(test *testing.T, name string, configured S
 	if !slices.Equal(set, want) {
 		test.Errorf("the configuration sets the write-only attributes %v, want exactly the secrets listed, %v", set, want)
 	}
+}
+
+// AssertDiagnosticsHideSecrets checks that validating and updating state to the configured spec, with stale secret
+// hashes, reports exactly summaries, and no diagnostic quotes secret or names an attribute whose source can hold it.
+func (entry Entry[S]) AssertDiagnosticsHideSecrets(test *testing.T, name string, configured S, state tftypes.Value, secret string, summaries ...string) {
+	test.Helper()
+
+	var ctx context.Context = context.Background()
+	var config tftypes.Value = entry.Config(test, name, configured)
+	var secretPaths []*tftypes.AttributePath
+	var hashPaths []*tftypes.AttributePath
+
+	err := tftypes.Walk(config, func(path *tftypes.AttributePath, current tftypes.Value) (bool, error) {
+		var text string
+
+		if entry.WriteOnly(path) {
+			hashPaths = append(hashPaths, hashPath(path))
+		}
+
+		if current.Type().Is(tftypes.String) && current.IsFullyKnown() && current.As(&text) == nil && strings.Contains(text, secret) {
+			secretPaths = append(secretPaths, path)
+		}
+
+		return true, nil
+	})
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	if len(secretPaths) == 0 {
+		test.Fatalf("no configured attribute holds %q, so no diagnostic could quote it", secret)
+	}
+
+	stale, err := tftypes.Transform(state, func(path *tftypes.AttributePath, current tftypes.Value) (tftypes.Value, error) {
+		if slices.ContainsFunc(hashPaths, path.Equal) {
+			return tftypes.NewValue(tftypes.String, "stale"), nil
+		}
+
+		return current, nil
+	})
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	server, typeName := entry.protocolServer(test)
+
+	planResp, err := server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
+		TypeName:         typeName,
+		Config:           dynamicValue(test, config),
+		PriorState:       dynamicValue(test, stale),
+		ProposedNewState: dynamicValue(test, entry.proposedPlan(test, config, stale)),
+	})
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	if len(planResp.RequiresReplace) > 0 {
+		test.Errorf("plan replaces %v, want an update of the entry in state", planResp.RequiresReplace)
+	}
+
+	var diagnostics []*tfprotov6.Diagnostic = slices.Concat(validateConfig(test, server, typeName, config), planResp.Diagnostics)
+
+	for _, summary := range summaries {
+		if !slices.ContainsFunc(diagnostics, func(diagnostic *tfprotov6.Diagnostic) bool { return strings.Contains(diagnostic.Summary, summary) }) {
+			test.Errorf("diagnostics have no %q, want one", summary)
+		}
+	}
+
+	for _, diagnostic := range diagnostics {
+		if !slices.ContainsFunc(summaries, func(summary string) bool { return strings.Contains(diagnostic.Summary, summary) }) {
+			test.Errorf("diagnostic %q: %s, want only %v", diagnostic.Summary, diagnostic.Detail, summaries)
+		}
+
+		if strings.Contains(diagnostic.Summary, secret) || strings.Contains(diagnostic.Detail, secret) {
+			test.Errorf("diagnostic %q quotes the secret: %s", diagnostic.Summary, diagnostic.Detail)
+		}
+
+		// Terraform prints the configuration source of the attribute a diagnostic names.
+		if diagnostic.Attribute == nil {
+			continue
+		}
+
+		if entry.WriteOnly(diagnostic.Attribute) {
+			test.Errorf("diagnostic %q names the write-only %s, whose source Terraform prints", diagnostic.Summary, diagnostic.Attribute)
+		}
+
+		for _, secretPath := range secretPaths {
+			var steps []tftypes.AttributePathStep = diagnostic.Attribute.Steps()
+
+			if len(steps) <= len(secretPath.Steps()) && tftypes.NewAttributePathWithSteps(secretPath.Steps()[:len(steps)]).Equal(diagnostic.Attribute) {
+				test.Errorf("diagnostic %q names %s, whose source Terraform prints with the secret in %s", diagnostic.Summary, diagnostic.Attribute, secretPath)
+			}
+		}
+	}
+}
+
+// AssertHostKeyRule checks the SSH host key rule on the configuration and plan of each sample with a tunnel, and that no
+// error names an attribute, whose source Terraform prints. The image is left out, so the samples of every variant apply.
+func (entry Entry[S]) AssertHostKeyRule(test *testing.T, samples map[string]S) {
+	test.Helper()
+
+	var knownHostsPath *tftypes.AttributePath = ConfigPath("network_tunnel", "ssh_forwarding", "known_hosts")
+	var skipPath *tftypes.AttributePath = ConfigPath("network_tunnel", "ssh_forwarding", "skip_host_key_verification")
+	var imagePath *tftypes.AttributePath = tftypes.NewAttributePath().WithAttributeName("image")
+	var unsetText tftypes.Value = tftypes.NewValue(tftypes.String, nil)
+	var unsetFlag tftypes.Value = tftypes.NewValue(tftypes.Bool, nil)
+	var skipped tftypes.Value = tftypes.NewValue(tftypes.Bool, true)
+	var checked int
+
+	server, typeName := entry.protocolServer(test)
+
+	// errorSummaries validates config with the attributes at paths set to values, returning the summary of each error.
+	errorSummaries := func(config tftypes.Value, values map[*tftypes.AttributePath]tftypes.Value) []string {
+		var summaries []string
+
+		varied, err := tftypes.Transform(config, func(path *tftypes.AttributePath, current tftypes.Value) (tftypes.Value, error) {
+			for target, value := range values {
+				if path.Equal(target) {
+					return value, nil
+				}
+			}
+
+			return current, nil
+		})
+
+		if err != nil {
+			test.Fatal(err)
+		}
+
+		for _, diagnostic := range validateConfig(test, server, typeName, varied) {
+			if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+				summaries = append(summaries, diagnostic.Summary)
+			}
+
+			if diagnostic.Attribute != nil {
+				test.Errorf("diagnostic %q names %s, whose source Terraform prints", diagnostic.Summary, diagnostic.Attribute)
+			}
+		}
+
+		var planErrors diag.Diagnostics = entry.modifyPlan(test, varied, tftypes.NewValue(varied.Type(), nil)).Diagnostics.Errors()
+
+		// Ignore_changes can leave these values in a plan whose configuration is valid, so the plan checks them too.
+		if !slices.EqualFunc(planErrors, summaries, func(planError diag.Diagnostic, summary string) bool { return planError.Summary() == summary }) {
+			test.Errorf("plan errors %v, want the validation ones, %v", planErrors, summaries)
+		}
+
+		return summaries
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(samples)) {
+		var config tftypes.Value = entry.Config(test, name, samples[name])
+
+		if endpoint, err := attributeValue(config, ConfigPath("network_tunnel", "ssh_forwarding", "ssh_endpoint")); err != nil || endpoint.IsNull() {
+			continue
+		}
+
+		checked++
+
+		if summaries := errorSummaries(config, map[*tftypes.AttributePath]tftypes.Value{imagePath: unsetText}); len(summaries) > 0 {
+			test.Errorf("%s as it is: errors %v, want none", name, summaries)
+		}
+
+		knownHosts, _ := attributeValue(config, knownHostsPath)
+
+		if knownHosts.IsNull() {
+			continue
+		}
+
+		expectations := map[string]struct {
+			knownHosts tftypes.Value
+			skip       tftypes.Value
+			wantError  string
+		}{
+			"known hosts":                    {knownHosts: knownHosts, skip: unsetFlag},
+			"known hosts, verification kept": {knownHosts: knownHosts, skip: tftypes.NewValue(tftypes.Bool, false)},
+			"skipped":                        {knownHosts: unsetText, skip: skipped},
+			"both":                           {knownHosts: knownHosts, skip: skipped, wantError: "Invalid configuration"},
+			"neither":                        {knownHosts: unsetText, skip: unsetFlag, wantError: "Invalid configuration"},
+			"empty known hosts, skipped":     {knownHosts: tftypes.NewValue(tftypes.String, ""), skip: skipped, wantError: "Invalid configuration"},
+			"blank known hosts, skipped":     {knownHosts: tftypes.NewValue(tftypes.String, " \t\n\u00a0"), skip: skipped, wantError: "Invalid configuration"},
+			"blank known hosts":              {knownHosts: tftypes.NewValue(tftypes.String, " \t\n\u00a0"), skip: unsetFlag, wantError: "Invalid configuration"},
+			"comments only":                  {knownHosts: tftypes.NewValue(tftypes.String, "# bastion\n"), skip: unsetFlag, wantError: "Invalid configuration"},
+		}
+
+		for caseName, expectation := range expectations {
+			var want []string
+
+			if expectation.wantError != "" {
+				want = []string{expectation.wantError}
+			}
+
+			summaries := errorSummaries(config, map[*tftypes.AttributePath]tftypes.Value{
+				imagePath:      unsetText,
+				knownHostsPath: expectation.knownHosts,
+				skipPath:       expectation.skip,
+			})
+
+			if !slices.Equal(summaries, want) {
+				test.Errorf("%s, %s: errors %v, want %v", name, caseName, summaries, want)
+			}
+		}
+	}
+
+	if checked == 0 {
+		test.Fatal("no sample sets an SSH tunnel")
+	}
+}
+
+// protocolServer returns a configured provider server for the resource of entry, reached as Terraform reaches it, and
+// the resource type name.
+func (entry Entry[S]) protocolServer(test *testing.T) (tfprotov6.ProviderServer, string) {
+	test.Helper()
+
+	var ctx context.Context = context.Background()
+	var metadataResp resource.MetadataResponse
+
+	entry.resource.Metadata(ctx, resource.MetadataRequest{ProviderTypeName: "estuary"}, &metadataResp)
+
+	server, err := providerserver.NewProtocol6WithError(entryProvider{resource: entry.resource, backend: entry.Backend})()
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	var emptyType tftypes.Type = tftypes.Object{AttributeTypes: map[string]tftypes.Type{}}
+
+	configureResp, err := server.ConfigureProvider(ctx, &tfprotov6.ConfigureProviderRequest{
+		Config: dynamicValue(test, tftypes.NewValue(emptyType, map[string]tftypes.Value{})),
+	})
+
+	if err != nil || len(configureResp.Diagnostics) > 0 {
+		test.Fatalf("configure: %v %v", err, configureResp.Diagnostics)
+	}
+
+	return server, metadataResp.TypeName
+}
+
+// validateConfig returns the diagnostics of validating config, as Terraform does before every command that reads it.
+func validateConfig(test *testing.T, server tfprotov6.ProviderServer, typeName string, config tftypes.Value) []*tfprotov6.Diagnostic {
+	test.Helper()
+
+	validateResp, err := server.ValidateResourceConfig(context.Background(), &tfprotov6.ValidateResourceConfigRequest{
+		TypeName:           typeName,
+		Config:             dynamicValue(test, config),
+		ClientCapabilities: &tfprotov6.ValidateResourceConfigClientCapabilities{WriteOnlyAttributesAllowed: true},
+	})
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	return validateResp.Diagnostics
+}
+
+// dynamicValue returns value as the provider protocol carries it.
+func dynamicValue(test *testing.T, value tftypes.Value) *tfprotov6.DynamicValue {
+	test.Helper()
+
+	converted, err := tfprotov6.NewDynamicValue(value.Type(), value)
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	return &converted
+}
+
+// entryProvider serves the resource of an Entry over its Backend, so tests reach it through the provider protocol, as
+// Terraform does.
+type entryProvider struct {
+	resource resource.Resource
+	backend  *Backend
+}
+
+func (entryProvider) Metadata(_ context.Context, _ provider.MetadataRequest, metadataResp *provider.MetadataResponse) {
+	metadataResp.TypeName = "estuary"
+}
+
+func (entryProvider) Schema(context.Context, provider.SchemaRequest, *provider.SchemaResponse) {}
+
+func (entryProvider entryProvider) Configure(_ context.Context, _ provider.ConfigureRequest, configureResp *provider.ConfigureResponse) {
+	configureResp.ResourceData = &catalog.Session{Backend: entryProvider.backend, Tenant: Tenant}
+}
+
+func (entryProvider entryProvider) Resources(context.Context) []func() resource.Resource {
+	return []func() resource.Resource{func() resource.Resource { return entryProvider.resource }}
+}
+
+func (entryProvider) DataSources(context.Context) []func() datasource.DataSource {
+	return nil
+}
+
+// CaptureSamples decodes the capture samples of every YAML file in directory.
+func CaptureSamples[S any](test *testing.T, directory string) map[string]S {
+	test.Helper()
+
+	var samples map[string]S = map[string]S{}
+
+	for _, file := range sampleFiles(test, directory) {
+		maps.Copy(samples, spectest.DecodeCaptures[S](test, file))
+	}
+
+	return samples
+}
+
+// MaterializationSamples decodes the materialization samples of every YAML file in directory.
+func MaterializationSamples[S any](test *testing.T, directory string) map[string]S {
+	test.Helper()
+
+	var samples map[string]S = map[string]S{}
+
+	for _, file := range sampleFiles(test, directory) {
+		maps.Copy(samples, spectest.DecodeMaterializations[S](test, file))
+	}
+
+	return samples
 }
 
 // AssertCaptureSamplesRoundTrip checks each capture sample in directory converts to a Terraform value and back

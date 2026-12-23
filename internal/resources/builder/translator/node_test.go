@@ -4,6 +4,10 @@ import (
 	"math/big"
 	"reflect"
 	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func TestNewNodeRejectsUnsupportedTypes(test *testing.T) {
@@ -47,5 +51,22 @@ func TestDynamicNodeKeepsLargeIntegers(test *testing.T) {
 
 	if converted, accuracy := number.Int64(); converted != int64(large) || accuracy != big.Exact {
 		test.Errorf("converted = %d (%v), want %d exactly", converted, accuracy, large)
+	}
+}
+
+func TestPathTextHidesSetValues(test *testing.T) {
+	var element types.Object = types.ObjectValueMust(map[string]attr.Type{"relative_path": types.StringType}, map[string]attr.Value{"relative_path": types.StringValue("orders?token=secret")})
+
+	expectations := map[string]path.Path{
+		"config.network_tunnel.ssh_forwarding": path.Root("config").AtName("network_tunnel").AtName("ssh_forwarding"),
+		"bindings[*].resource.relative_path":   path.Root("bindings").AtSetValue(element).AtName("resource").AtName("relative_path"),
+		"config.headers[2].value":              path.Root("config").AtName("headers").AtListIndex(2).AtName("value"),
+		`config.properties["write.format"]`:    path.Root("config").AtName("properties").AtMapKey("write.format"),
+	}
+
+	for want, attributePath := range expectations {
+		if got := pathText(attributePath); got != want {
+			test.Errorf("pathText(%s) = %q, want %q", attributePath, got, want)
+		}
 	}
 }

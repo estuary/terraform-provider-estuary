@@ -38,7 +38,7 @@ resource "estuary_source_redshift_batch" "warehouse" {
       ssh_forwarding = {
         ssh_endpoint = "ssh://ec2-user@bastion.example.com:22"
         private_key  = var.ssh_private_key
-        known_hosts  = "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample"
+        known_hosts  = "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX"
       }
     }
   }
@@ -178,8 +178,8 @@ Required:
 
 Optional:
 
-- `known_hosts` (String) Host keys of the SSH server the connector verifies it against, in OpenSSH known_hosts format, one per line, as ssh-keyscan prints them (e.g., '[bastion.example.com]:2222 ssh-ed25519 AAAA...').
-- `skip_host_key_verification` (Boolean) Connects without verifying the host key of the SSH server. The dashboard hides it: prefer known_hosts.
+- `known_hosts` (String) Host keys of the SSH server the connector verifies it against, in OpenSSH known_hosts format, one per line, as ssh-keyscan prints them (e.g., '[bastion.example.com]:2222 ssh-ed25519 AAAA...'). Every line must be a host key entry, a comment or blank, with at least one entry. Leave it out rather than empty or blank. Set known_hosts or skip_host_key_verification = true, not both.
+- `skip_host_key_verification` (Boolean) Connects without verifying the host key of the SSH server, which leaves the connection open to man-in-the-middle attacks. Set skip_host_key_verification = true or known_hosts, not both; false is the same as leaving it out.
 
 Read-Only:
 

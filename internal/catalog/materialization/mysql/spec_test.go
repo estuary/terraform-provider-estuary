@@ -21,17 +21,18 @@ func TestSampleVariants(test *testing.T) {
 	var specs map[string]Spec = spectest.DecodeMaterializations[Spec](test, "testdata/variants.yaml")
 
 	expectations := map[string]struct {
-		image     string
-		sslMode   sslmode.MySQL
-		timezone  string
-		sshTunnel bool
+		image        string
+		sslMode      sslmode.MySQL
+		timezone     string
+		sshTunnel    bool
+		skipHostKeys bool
 	}{
-		"acmeCo/mysql/password":     {ImageMySQL, "", "", false},
-		"acmeCo/mysql/verify-ca":    {ImageMySQL, sslmode.MySQLVerifyCA, "", false},
-		"acmeCo/mysql/ssh-tunnel":   {ImageMySQL, "", "", true},
-		"acmeCo/aurora/mysql-tls":   {ImageAmazonAurora, sslmode.MySQLRequired, "", false},
-		"acmeCo/rds/mysql-password": {ImageAmazonRDS, "", "", false},
-		"acmeCo/rds/mysql-timezone": {ImageAmazonRDS, "", "America/New_York", false},
+		"acmeCo/mysql/password":     {ImageMySQL, "", "", false, false},
+		"acmeCo/mysql/verify-ca":    {ImageMySQL, sslmode.MySQLVerifyCA, "", false, false},
+		"acmeCo/mysql/ssh-tunnel":   {ImageMySQL, "", "", true, true},
+		"acmeCo/aurora/mysql-tls":   {ImageAmazonAurora, sslmode.MySQLRequired, "", false, false},
+		"acmeCo/rds/mysql-password": {ImageAmazonRDS, "", "", false, false},
+		"acmeCo/rds/mysql-timezone": {ImageAmazonRDS, "", "America/New_York", false, false},
 	}
 
 	if len(specs) != len(expectations) {
@@ -68,6 +69,10 @@ func TestSampleVariants(test *testing.T) {
 
 			if (config.NetworkTunnel != nil) != expected.sshTunnel {
 				test.Errorf("networkTunnel = %+v, want present = %v", config.NetworkTunnel, expected.sshTunnel)
+			}
+
+			if config.NetworkTunnel != nil && config.NetworkTunnel.SSHForwarding.SkipHostKeyVerification != expected.skipHostKeys {
+				test.Errorf("skipHostKeyVerification = %v, want %v", config.NetworkTunnel.SSHForwarding.SkipHostKeyVerification, expected.skipHostKeys)
 			}
 		})
 	}

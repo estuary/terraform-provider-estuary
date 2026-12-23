@@ -110,8 +110,8 @@ func TestSampleFullSpec(test *testing.T) {
 	}
 
 	if tunnel := config.NetworkTunnel; tunnel == nil || tunnel.SSHForwarding == nil || !strings.HasPrefix(tunnel.SSHForwarding.PrivateKey, "-----BEGIN RSA PRIVATE KEY-----\n") ||
-		!strings.Contains(tunnel.SSHForwarding.KnownHosts, "ssh-ed25519") || !tunnel.SSHForwarding.SkipHostKeyVerification {
-		test.Errorf("networkTunnel = %+v, want an SSH forwarding with a multiline private key and both host key settings", tunnel)
+		!strings.Contains(tunnel.SSHForwarding.KnownHosts, "ssh-ed25519") || tunnel.SSHForwarding.SkipHostKeyVerification {
+		test.Errorf("networkTunnel = %+v, want an SSH forwarding with a multiline private key and known hosts", tunnel)
 	}
 }
 

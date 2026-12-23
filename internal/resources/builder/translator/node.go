@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"gopkg.in/yaml.v3"
@@ -70,4 +72,26 @@ func toTerraformValue(converter node, value any, valueType tftypes.Type) (tftype
 	}
 
 	return converter.terraformValue(value, valueType)
+}
+
+// pathText returns attributePath as diagnostics name it, with [*] for set elements, whose text would hold their values.
+func pathText(attributePath path.Path) string {
+	var text strings.Builder
+
+	for _, step := range attributePath.Steps() {
+		switch typed := step.(type) {
+		case path.PathStepAttributeName:
+			if text.Len() > 0 {
+				text.WriteString(".")
+			}
+
+			text.WriteString(string(typed))
+		case path.PathStepElementKeyValue:
+			text.WriteString("[*]")
+		default:
+			text.WriteString(step.String())
+		}
+	}
+
+	return text.String()
 }

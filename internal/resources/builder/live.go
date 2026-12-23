@@ -62,10 +62,10 @@ func (codec *Codec[D, S]) liveValue(name string, sealed map[string]any) (tftypes
 // redactedCredentialsWarning explains the credentials redacted from the live spec of an entry.
 func redactedCredentialsWarning(diagnostics *diag.Diagnostics, catalogName string, paths []*tftypes.AttributePath) {
 	for _, redactedPath := range paths {
-		diagnostics.AddAttributeWarning(attributePath(redactedPath), "Credentials in "+attributePath(redactedPath).String()+" of "+catalogName,
-			"Estuary holds credentials in this connection string, so Terraform shows them as *** instead of storing them. "+
-				"The next apply publishes the configured value, which must contain only the host and connection options. Set "+
-				"the credentials in user and password instead.")
+		diagnostics.AddWarning("Credentials in "+attributePath(redactedPath).String()+" of "+catalogName,
+			"Estuary holds credentials in this value, so Terraform shows them as *** and doesn't store them. The next "+
+				"apply replaces it with the configured value, which must hold only the host and connection options. "+
+				"Credentials belong in their own attributes, such as password or private_key.")
 	}
 }
 

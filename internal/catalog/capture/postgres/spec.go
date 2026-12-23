@@ -74,18 +74,24 @@ type Advanced struct {
 	StatementTimeout          StatementTimeout `yaml:"statement_timeout,omitempty" enum:",0,30s,1m,2m,5m,30m" description:"Statement timeout of the connector's queries: '30s', '1m', '2m', '5m', '30m', or '0' to disable it. Defaults to '2m' when unset."`
 }
 
+// Credentials is the database authentication of the capture, with the RDS endpoint AWS IAM tokens are generated for.
+type Credentials struct {
+	auth.DatabaseCredentials `yaml:",inline"`
+	AWSRDSEndpoint           string `yaml:"aws_rds_endpoint,omitempty" credentials:"forbidden" description:"Host or host:port of the RDS or Aurora endpoint the connector generates its authentication tokens for, with 'AWSIAM'. Only needed when address points at something in front of the database, such as a PrivateLink endpoint or a load balancer. Defaults to address. The port defaults to 5432. The plan rejects credentials in it, such as user:password@ or a password, token, API key or signature option, as state and logs would hold them in plain text. Credentials found in the live value show as ***."`
+}
+
 // Config is the source-postgres configuration shared by every image variant. Password is the deprecated form of
 // Credentials.
 type Config struct {
-	Address          string                    `yaml:"address" credentials:"forbidden" description:"Host or host:port of the database. The port defaults to 5432. The plan rejects credentials in it, such as user:password@ or a password, token, API key or signature option, as state and logs would hold them in plain text. Credentials found in the live value show as ***."`
-	User             string                    `yaml:"user" description:"Database user to authenticate as, usually 'flow_capture'."`
-	Password         string                    `yaml:"password,omitempty" description:"Deprecated form of credentials with auth_type 'UserPassword', still accepted for existing captures. Write-only."`
-	Database         string                    `yaml:"database" description:"Logical database to capture from, usually 'postgres'."`
-	HistoryMode      bool                      `yaml:"historyMode" description:"Captures every change event as its own document instead of reducing them to the latest state of each row."`
-	Credentials      *auth.DatabaseCredentials `yaml:"credentials,omitempty" description:"How the user authenticates. Set it, or the deprecated password, for the capture to connect."`
-	DiscoveryFilters *DiscoveryFilters         `yaml:"discoveryFilters,omitempty" description:"Restricts which tables discovery finds."`
-	Advanced         *Advanced                 `yaml:"advanced,omitempty" description:"Options for advanced users, rarely needed."`
-	NetworkTunnel    *endpoint.NetworkTunnel   `yaml:"networkTunnel,omitempty" description:"Connects through an SSH server acting as a bastion host."`
+	Address          string                  `yaml:"address" credentials:"forbidden" description:"Host or host:port of the database. The port defaults to 5432. The plan rejects credentials in it, such as user:password@ or a password, token, API key or signature option, as state and logs would hold them in plain text. Credentials found in the live value show as ***."`
+	User             string                  `yaml:"user" description:"Database user to authenticate as, usually 'flow_capture'."`
+	Password         string                  `yaml:"password,omitempty" description:"Deprecated form of credentials with auth_type 'UserPassword', still accepted for existing captures. Write-only."`
+	Database         string                  `yaml:"database" description:"Logical database to capture from, usually 'postgres'."`
+	HistoryMode      bool                    `yaml:"historyMode" description:"Captures every change event as its own document instead of reducing them to the latest state of each row."`
+	Credentials      *Credentials            `yaml:"credentials,omitempty" description:"How the user authenticates. Set it, or the deprecated password, for the capture to connect."`
+	DiscoveryFilters *DiscoveryFilters       `yaml:"discoveryFilters,omitempty" description:"Restricts which tables discovery finds."`
+	Advanced         *Advanced               `yaml:"advanced,omitempty" description:"Options for advanced users, rarely needed."`
+	NetworkTunnel    *endpoint.NetworkTunnel `yaml:"networkTunnel,omitempty" description:"Connects through an SSH server acting as a bastion host."`
 }
 
 // Resource identifies the captured table, shared by the SQL captures.

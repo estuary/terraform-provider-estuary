@@ -38,6 +38,7 @@ materializations:
                 -----BEGIN RSA PRIVATE KEY-----
                 <private-key>
                 -----END RSA PRIVATE KEY-----
+              knownHosts: "ec2-123-4-567-89.compute-1.amazonaws.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX"
     bindings:
       - resource:
           table: orders

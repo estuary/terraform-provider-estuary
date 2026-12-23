@@ -148,6 +148,7 @@ resource "estuary_source_aurora_postgres" "private" {
       ssh_forwarding = {
         ssh_endpoint = "ssh://ec2-user@ec2-123-4-567-89.compute-1.amazonaws.com:22"
         private_key  = var.ssh_private_key
+        known_hosts  = "ec2-123-4-567-89.compute-1.amazonaws.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX"
       }
     }
 
@@ -228,13 +229,14 @@ Backfill control of the whole capture, as the dashboard's **Backfill** button an
 | `password_hash` | String | Read-only | Salted hash of `password`, used to detect when it changes. |
 | `aws_region` | String | With `AWSIAM` | AWS region of the cluster or instance (e.g., `us-east-1`). |
 | `aws_role_arn` | String | With `AWSIAM` | ARN of the IAM role Estuary assumes to connect, see the [AWS IAM guide](https://docs.estuary.dev/guides/iam-auth/aws/). |
+| `aws_rds_endpoint` | String | No | Host or `host:port` of the RDS or Aurora endpoint the connector generates its authentication tokens for, with `AWSIAM`. Only needed when `address` points at something in front of the database, such as a PrivateLink endpoint or a load balancer. Defaults to `address`. The port defaults to 5432. The plan rejects credentials in it, such as `user:password@` or a password, token, API key or signature option, as state and logs would hold them in plain text. Credentials found in the live value show as `***`. |
 | `gcp_service_account_to_impersonate` | String | With `GCPIAM` | Email of the Google Cloud service account used for IAM authentication. |
 | `gcp_workload_identity_pool_audience` | String | With `GCPIAM` | Audience of the workload identity pool, in the form `//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/<pool>/providers/<provider>`. |
 | `azure_client_id` | String | With `AzureIAM` | Client ID of the Azure app registration used for Microsoft Entra authentication. |
 | `azure_tenant_id` | String | With `AzureIAM` | Azure tenant ID of the app registration. |
 
 > [!TIP]
-> With `AWSIAM`, Estuary assumes the `aws_role_arn` role, which needs `rds-db:connect` on the database user, see the [AWS IAM guide](https://docs.estuary.dev/guides/iam-auth/aws/). IAM database authentication must be enabled on the cluster or instance. On Aurora, replication connections also need `rds.iam_auth_for_replication = 1`, see [IAM authentication for logical replication](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraPostgreSQL.Replication.Logical.IAM-auth.html). The connector builds a short-lived RDS authentication token from the assumed role, so there's no password to rotate.
+> With `AWSIAM`, Estuary assumes the `aws_role_arn` role, which needs `rds-db:connect` on the database user, see the [AWS IAM guide](https://docs.estuary.dev/guides/iam-auth/aws/). IAM database authentication must be enabled on the cluster or instance. On Aurora, replication connections also need `rds.iam_auth_for_replication = 1`, see [IAM authentication for logical replication](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraPostgreSQL.Replication.Logical.IAM-auth.html). The connector builds a short-lived RDS authentication token from the assumed role, so there's no password to rotate. RDS only accepts a token built for its own endpoint: when `address` is a PrivateLink endpoint or a load balancer, set `aws_rds_endpoint` to the cluster or instance endpoint.
 >
 > With `GCPIAM` or `AzureIAM`, connections use TLS (`sslmode = require`) unless `advanced.sslmode` says otherwise.
 
@@ -258,8 +260,11 @@ Backfill control of the whole capture, as the dashboard's **Backfill** button an
 | `ssh_forwarding.ssh_endpoint` | String | Yes | Endpoint of the SSH server, in the form `ssh://user@hostname[:port]`. The plan rejects a password in it, such as `user:password@`, as state and logs would hold it in plain text: authenticate with `private_key`. A password found in the live value shows as `***`. |
 | `ssh_forwarding.private_key` | String | Yes | Private key used to connect to the SSH server. Write-only, see the note above. |
 | `ssh_forwarding.private_key_hash` | String | Read-only | Salted hash of `private_key`, used to detect when it changes. |
-| `ssh_forwarding.known_hosts` | String | No | Host keys of the SSH server the connector verifies it against, in OpenSSH `known_hosts` format, one per line, as `ssh-keyscan` prints them (e.g., `[bastion.example.com]:2222 ssh-ed25519 AAAA...`). |
-| `ssh_forwarding.skip_host_key_verification` | Bool | No | Connects without verifying the host key of the SSH server. The dashboard hides it: prefer `known_hosts`. |
+| `ssh_forwarding.known_hosts` | String | Without `skip_host_key_verification = true` | Host keys of the SSH server the connector verifies it against, in OpenSSH `known_hosts` format, one per line, as `ssh-keyscan` prints them (e.g., `[bastion.example.com]:2222 ssh-ed25519 AAAA...`). Every line must be a host key entry, a comment or blank, with at least one entry. Leave it out rather than empty or blank. Set `known_hosts` or `skip_host_key_verification = true`, not both. |
+| `ssh_forwarding.skip_host_key_verification` | Bool | Without `known_hosts` | Connects without verifying the host key of the SSH server, which leaves the connection open to man-in-the-middle attacks. Set `skip_host_key_verification = true` or `known_hosts`, not both; `false` is the same as leaving it out. |
+
+> [!TIP]
+> The plan requires exactly one of `known_hosts` or `skip_host_key_verification = true` when `ssh_endpoint` is set, as the connector does when the task is published. `known_hosts` must contain at least one valid host key entry, and every other line must be a comment or blank. Leave `known_hosts` out rather than setting it empty or blank: the connector reads that as unset, and the plan rejects it. A task that ran before host keys were required may skip verification through a setting Estuary keeps in the task's sops metadata, which an import or refresh doesn't show: set `known_hosts` to verify the SSH server, or `skip_host_key_verification = true` to keep skipping it.
 
 ### `config.advanced`
 

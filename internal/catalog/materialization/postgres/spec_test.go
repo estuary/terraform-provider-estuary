@@ -23,17 +23,18 @@ func TestSampleVariants(test *testing.T) {
 	var specs map[string]Spec = spectest.DecodeMaterializations[Spec](test, "testdata/variants.yaml")
 
 	expectations := map[string]struct {
-		image     string
-		authType  auth.DatabaseAuthType
-		sshTunnel bool
+		image        string
+		authType     auth.DatabaseAuthType
+		sshTunnel    bool
+		skipHostKeys bool
 	}{
-		"acmeCo/postgres/password":     {ImagePostgres, auth.DatabaseAuthTypeUserPassword, false},
-		"acmeCo/postgres/gcp-iam":      {ImagePostgres, auth.DatabaseAuthTypeGCPIAM, false},
-		"acmeCo/postgres/azure-iam":    {ImagePostgres, auth.DatabaseAuthTypeAzureIAM, false},
-		"acmeCo/postgres/ssh-tunnel":   {ImagePostgres, auth.DatabaseAuthTypeUserPassword, true},
-		"acmeCo/aurora/postgres-iam":   {ImageAmazonAurora, auth.DatabaseAuthTypeAWSIAM, false},
-		"acmeCo/rds/postgres-password": {ImageAmazonRDS, auth.DatabaseAuthTypeUserPassword, false},
-		"acmeCo/rds/postgres-iam":      {ImageAmazonRDS, auth.DatabaseAuthTypeAWSIAM, false},
+		"acmeCo/postgres/password":     {ImagePostgres, auth.DatabaseAuthTypeUserPassword, false, false},
+		"acmeCo/postgres/gcp-iam":      {ImagePostgres, auth.DatabaseAuthTypeGCPIAM, false, false},
+		"acmeCo/postgres/azure-iam":    {ImagePostgres, auth.DatabaseAuthTypeAzureIAM, false, false},
+		"acmeCo/postgres/ssh-tunnel":   {ImagePostgres, auth.DatabaseAuthTypeUserPassword, true, true},
+		"acmeCo/aurora/postgres-iam":   {ImageAmazonAurora, auth.DatabaseAuthTypeAWSIAM, false, false},
+		"acmeCo/rds/postgres-password": {ImageAmazonRDS, auth.DatabaseAuthTypeUserPassword, false, false},
+		"acmeCo/rds/postgres-iam":      {ImageAmazonRDS, auth.DatabaseAuthTypeAWSIAM, false, false},
 	}
 
 	if len(specs) != len(expectations)+1 {
@@ -62,6 +63,10 @@ func TestSampleVariants(test *testing.T) {
 
 			if (config.NetworkTunnel != nil) != expected.sshTunnel {
 				test.Errorf("networkTunnel = %+v, want present = %v", config.NetworkTunnel, expected.sshTunnel)
+			}
+
+			if config.NetworkTunnel != nil && config.NetworkTunnel.SSHForwarding.SkipHostKeyVerification != expected.skipHostKeys {
+				test.Errorf("skipHostKeyVerification = %v, want %v", config.NetworkTunnel.SSHForwarding.SkipHostKeyVerification, expected.skipHostKeys)
 			}
 
 			if config.Password != "" {
@@ -177,6 +182,25 @@ func TestUnknownKeysAreRejected(test *testing.T) {
 									credentials:
 										auth_type: UserPassword
 										password: <secret>
+						bindings: []
+			`,
+		},
+		"aws_rds_endpoint is a PostgreSQL capture field": {
+			Key: "aws_rds_endpoint",
+			Content: `
+				materializations:
+					acmeCo/rds/rds-endpoint:
+						endpoint:
+							connector:
+								image: ghcr.io/estuary/materialize-amazon-rds-postgres:v5
+								config:
+									address: estuary-nlb-123456789.elb.us-east-1.amazonaws.com:5432
+									user: flow_materialize
+									credentials:
+										auth_type: AWSIAM
+										aws_region: us-east-1
+										aws_role_arn: arn:aws:iam::123456789012:role/estuary-rds-materialize
+										aws_rds_endpoint: my-instance.123456789.us-east-1.rds.amazonaws.com
 						bindings: []
 			`,
 		},

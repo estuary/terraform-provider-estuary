@@ -1,13 +1,17 @@
 package translator
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
 	"slices"
 
+	"github.com/estuary/terraform-provider-estuary/internal/catalog"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"gopkg.in/yaml.v3"
 )
 
 // HashSuffix names the computed attribute holding the salted hash of each write-only secret.
@@ -20,12 +24,13 @@ type child struct {
 
 // Object handles a spec struct, mapping each YAML key to an attribute.
 type Object struct {
-	children []child
+	structType reflect.Type
+	children   []child
 }
 
 // NewObject builds the node tree of a spec struct from its YAML tags.
 func NewObject(structType reflect.Type) (*Object, error) {
-	var object *Object = &Object{}
+	var object *Object = &Object{structType: structType}
 	var attributes []string
 
 	mapped, err := fields(structType)
@@ -98,11 +103,18 @@ func (object *Object) Attributes() map[string]schema.Attribute {
 }
 
 func (object *Object) attribute(field field) schema.Attribute {
+	var validators []validator.Object
+
+	if reflect.PointerTo(object.structType).Implements(reflect.TypeFor[catalog.Validator]()) {
+		validators = append(validators, specValidator{object: object})
+	}
+
 	return schema.SingleNestedAttribute{
 		Description: field.description,
 		Required:    !field.optional,
 		Optional:    field.optional,
 		Attributes:  object.Attributes(),
+		Validators:  validators,
 	}
 }
 
@@ -146,7 +158,15 @@ func (object *Object) terraformValue(value any, valueType tftypes.Type) (tftypes
 			continue
 		}
 
-		converted, err := toTerraformValue(child.converter, values[child.field.key], attributeType)
+		var childValue any = values[child.field.key]
+
+		// A blank rule input is unset, as its rule reads it, so a blank live value plans no change against a
+		// configuration that leaves the attribute out.
+		if child.field.blankInput(childValue) {
+			childValue = nil
+		}
+
+		converted, err := toTerraformValue(child.converter, childValue, attributeType)
 
 		if err != nil {
 			return tftypes.Value{}, fmt.Errorf("%s: %w", child.field.key, err)
@@ -162,4 +182,84 @@ func (object *Object) terraformValue(value any, valueType tftypes.Type) (tftypes
 	}
 
 	return tftypes.NewValue(valueType, attributes), nil
+}
+
+// specValidator rejects a configured object its spec struct's catalog.Validator rejects.
+type specValidator struct {
+	object *Object
+}
+
+func (specValidator) Description(context.Context) string {
+	return "value must follow the connector rules across its attributes"
+}
+
+func (check specValidator) MarkdownDescription(ctx context.Context) string {
+	return check.Description(ctx)
+}
+
+func (check specValidator) ValidateObject(ctx context.Context, validateReq validator.ObjectRequest, validateResp *validator.ObjectResponse) {
+	value, err := validateReq.ConfigValue.ToTerraformValue(ctx)
+
+	if err != nil || value.IsNull() || !value.IsKnown() {
+		return
+	}
+
+	err = check.object.validate(value)
+
+	if err != nil {
+		validateResp.Diagnostics.AddError("Invalid configuration", pathText(validateReq.Path)+": "+err.Error())
+	}
+}
+
+// validate rejects a blank optional input, then decodes value into the spec struct and runs its catalog.Validator. It
+// reads unknown attributes as null, and skips the rules while an attribute they read, tagged validate:"input", is unknown.
+func (object *Object) validate(value tftypes.Value) error {
+	var attributes map[string]tftypes.Value
+	var decoded reflect.Value = reflect.New(object.structType)
+
+	if err := value.As(&attributes); err != nil {
+		return err
+	}
+
+	for _, child := range object.children {
+		var attribute tftypes.Value = attributes[child.field.attribute]
+		var text string
+
+		// The rule reads a blank input as unset, so publishing one would leave state and the live spec apart.
+		if attribute.IsKnown() && !attribute.IsNull() && attribute.As(&text) == nil && child.field.blankInput(text) {
+			return fmt.Errorf("%s is empty or blank, which the connector reads as unset. Leave it out instead", child.field.attribute)
+		}
+	}
+
+	for _, child := range object.children {
+		var attribute tftypes.Value = attributes[child.field.attribute]
+
+		if attribute.IsFullyKnown() {
+			continue
+		}
+
+		if child.field.validateInput {
+			return nil
+		}
+
+		attributes[child.field.attribute] = tftypes.NewValue(attribute.Type(), nil)
+	}
+
+	specValue, err := object.specValue(tftypes.NewValue(value.Type(), attributes))
+
+	if err != nil {
+		return err
+	}
+
+	content, err := yaml.Marshal(specValue)
+
+	if err != nil {
+		return err
+	}
+
+	if err := yaml.Unmarshal(content, decoded.Interface()); err != nil {
+		return err
+	}
+
+	return decoded.Interface().(catalog.Validator).Validate()
 }

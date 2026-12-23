@@ -2,12 +2,16 @@ package translator
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/estuary/terraform-provider-estuary/internal/catalog"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/materialization"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -185,6 +189,10 @@ func TestObjectRejectsCredentialsInForbiddingFields(test *testing.T) {
 			if strings.Contains(diagnostic.Detail(), "secret") || strings.Contains(diagnostic.Summary(), "secret") {
 				test.Errorf("address %q: diagnostic %q echoes the credentials", address, diagnostic.Detail())
 			}
+
+			if _, located := diagnostic.(diag.DiagnosticWithPath); located || !strings.HasPrefix(diagnostic.Detail(), "address: ") {
+				test.Errorf("address %q: diagnostic %v, want it without an attribute path, naming address", address, diagnostic)
+			}
 		}
 	}
 }
@@ -262,6 +270,10 @@ func TestObjectRejectsPasswordsInPasswordFields(test *testing.T) {
 		for _, diagnostic := range validateResp.Diagnostics {
 			if strings.Contains(diagnostic.Detail(), "secret") || strings.Contains(diagnostic.Summary(), "secret") {
 				test.Errorf("endpoint %q: diagnostic %q echoes the password", endpoint, diagnostic.Detail())
+			}
+
+			if _, located := diagnostic.(diag.DiagnosticWithPath); located || !strings.HasPrefix(diagnostic.Detail(), "ssh_endpoint: ") {
+				test.Errorf("endpoint %q: diagnostic %v, want it without an attribute path, naming ssh_endpoint", endpoint, diagnostic)
 			}
 		}
 	}
@@ -354,6 +366,136 @@ func TestObjectValidatesYAMLStringTypes(test *testing.T) {
 
 		if validateResp.Diagnostics.HasError() == valid {
 			test.Errorf("recommended %q: diagnostics %v, want valid %v", value, validateResp.Diagnostics, valid)
+		}
+	}
+}
+
+// ruledSpec is a spec struct with a rule across its fields: an endpoint needs a key.
+type ruledSpec struct {
+	Endpoint string `yaml:"endpoint" validate:"input"`
+	Key      string `yaml:"key,omitempty" validate:"input"`
+	Token    string `yaml:"token,omitempty"`
+}
+
+func (spec ruledSpec) Validate() error {
+	if spec.Endpoint != "" && spec.Key == "" {
+		return errors.New("endpoint needs a key")
+	}
+
+	return nil
+}
+
+func TestObjectValidatesSpecRules(test *testing.T) {
+	var ctx context.Context = context.Background()
+
+	type config struct {
+		Ruled *ruledSpec `yaml:"ruled,omitempty"`
+		Plain *struct {
+			Endpoint string `yaml:"endpoint,omitempty"`
+		} `yaml:"plain,omitempty"`
+	}
+
+	object, err := NewObject(reflect.TypeFor[config]())
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	attribute, _ := object.Attributes()["ruled"].(schema.SingleNestedAttribute)
+	plain, _ := object.Attributes()["plain"].(schema.SingleNestedAttribute)
+
+	if len(plain.Validators) > 0 {
+		test.Errorf("plain validators = %v, want none on a struct without rules", plain.Validators)
+	}
+
+	var ruledType tftypes.Type = attribute.GetType().TerraformType(ctx)
+	var plainType tftypes.Type = plain.GetType().TerraformType(ctx)
+
+	live, err := object.TerraformValue(map[string]any{
+		"ruled": map[string]any{"endpoint": " ", "key": " \t\n", "token": " "},
+		"plain": map[string]any{"endpoint": " "},
+	}, tftypes.Object{AttributeTypes: map[string]tftypes.Type{"ruled": ruledType, "plain": plainType}})
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	for _, want := range []struct {
+		path  *tftypes.AttributePath
+		value tftypes.Value
+	}{
+		{path: tftypes.NewAttributePath().WithAttributeName("ruled").WithAttributeName("endpoint"), value: tftypes.NewValue(tftypes.String, " ")},
+		{path: tftypes.NewAttributePath().WithAttributeName("ruled").WithAttributeName("key"), value: tftypes.NewValue(tftypes.String, nil)},
+		{path: tftypes.NewAttributePath().WithAttributeName("ruled").WithAttributeName("token"), value: tftypes.NewValue(tftypes.String, " ")},
+		{path: tftypes.NewAttributePath().WithAttributeName("plain").WithAttributeName("endpoint"), value: tftypes.NewValue(tftypes.String, " ")},
+	} {
+		got, _, err := tftypes.WalkAttributePath(live, want.path)
+
+		if err != nil || !got.(tftypes.Value).Equal(want.value) {
+			test.Errorf("live %s = %v (%v), want %v, as only a blank optional rule input reads as unset", want.path, got, err, want.value)
+		}
+	}
+
+	var attributeTypes map[string]attr.Type = attribute.GetType().(types.ObjectType).AttrTypes
+	var blankKey string = "ruled: key is empty or blank, which the connector reads as unset. Leave it out instead"
+
+	expectations := map[string]struct {
+		values  map[string]attr.Value
+		wantErr string
+	}{
+		"endpoint and key":            {values: map[string]attr.Value{"endpoint": types.StringValue("db.example.com"), "key": types.StringValue("abc")}},
+		"empty":                       {values: map[string]attr.Value{}},
+		"endpoint without key":        {values: map[string]attr.Value{"endpoint": types.StringValue("db.example.com")}, wantErr: "ruled: endpoint needs a key"},
+		"unknown endpoint":            {values: map[string]attr.Value{"endpoint": types.StringUnknown()}},
+		"unknown key":                 {values: map[string]attr.Value{"endpoint": types.StringValue("db.example.com"), "key": types.StringUnknown()}},
+		"unknown token, without key":  {values: map[string]attr.Value{"endpoint": types.StringValue("db.example.com"), "token": types.StringUnknown()}, wantErr: "ruled: endpoint needs a key"},
+		"empty key":                   {values: map[string]attr.Value{"endpoint": types.StringValue("db.example.com"), "key": types.StringValue("")}, wantErr: blankKey},
+		"blank key":                   {values: map[string]attr.Value{"endpoint": types.StringValue("db.example.com"), "key": types.StringValue(" \t\n\u00a0")}, wantErr: blankKey},
+		"blank key, unknown endpoint": {values: map[string]attr.Value{"endpoint": types.StringUnknown(), "key": types.StringValue(" ")}, wantErr: blankKey},
+		"blank endpoint":              {values: map[string]attr.Value{"endpoint": types.StringValue(" "), "key": types.StringValue("abc")}},
+		"blank token":                 {values: map[string]attr.Value{"endpoint": types.StringValue("db.example.com"), "key": types.StringValue("abc"), "token": types.StringValue(" ")}},
+	}
+
+	for name, expectation := range expectations {
+		var values map[string]attr.Value = map[string]attr.Value{
+			"endpoint":   types.StringNull(),
+			"key":        types.StringNull(),
+			"token":      types.StringNull(),
+			"token_hash": types.StringNull(),
+		}
+
+		maps.Copy(values, expectation.values)
+
+		var validateResp validator.ObjectResponse
+
+		for _, check := range attribute.Validators {
+			check.ValidateObject(ctx, validator.ObjectRequest{Path: path.Root("ruled"), ConfigValue: types.ObjectValueMust(attributeTypes, values)}, &validateResp)
+		}
+
+		if expectation.wantErr == "" && validateResp.Diagnostics.HasError() {
+			test.Errorf("%s: diagnostics %v, want none", name, validateResp.Diagnostics)
+		}
+
+		if expectation.wantErr != "" && (len(validateResp.Diagnostics) != 1 || validateResp.Diagnostics[0].Detail() != expectation.wantErr) {
+			test.Errorf("%s: diagnostics %v, want one with detail %q", name, validateResp.Diagnostics, expectation.wantErr)
+		}
+
+		for _, diagnostic := range validateResp.Diagnostics {
+			if _, located := diagnostic.(diag.DiagnosticWithPath); located {
+				test.Errorf("%s: diagnostic %v, want it without an attribute path, whose source Terraform would print", name, diagnostic)
+			}
+		}
+	}
+
+	for _, value := range []types.Object{types.ObjectNull(attributeTypes), types.ObjectUnknown(attributeTypes)} {
+		var validateResp validator.ObjectResponse
+
+		for _, check := range attribute.Validators {
+			check.ValidateObject(ctx, validator.ObjectRequest{Path: path.Root("ruled"), ConfigValue: value}, &validateResp)
+		}
+
+		if validateResp.Diagnostics.HasError() {
+			test.Errorf("%s: diagnostics %v, want valid", value, validateResp.Diagnostics)
 		}
 	}
 }

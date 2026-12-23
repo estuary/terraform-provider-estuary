@@ -70,10 +70,8 @@ func (entryResource *entryResource[D, S]) Configure(_ context.Context, configure
 	entryResource.configure(configureReq.ProviderData, &configureResp.Diagnostics)
 }
 
-// ModifyPlan plans secret hashes, the data plane, binding targets, names and resource paths, and validates backfill
-// triggers. It replaces the entry only when its catalog name changes, with or without tenant and connector name being
-// the same entry, warning when a provider tenant change is what moves it. A data plane change fails instead, see
-// planDataPlane.
+// ModifyPlan plans the computed attributes, validates the plan and warns about effects of the apply it doesn't show. It
+// replaces the entry only when its catalog name changes.
 func (entryResource *entryResource[D, S]) ModifyPlan(ctx context.Context, modifyPlanReq resource.ModifyPlanRequest, modifyPlanResp *resource.ModifyPlanResponse) {
 	var stateName types.String
 	var planName types.String
@@ -88,6 +86,12 @@ func (entryResource *entryResource[D, S]) ModifyPlan(ctx context.Context, modify
 	planned, diagnostics := entryResource.planSecretsHash(modifyPlanReq.Plan.Raw, modifyPlanReq.Config.Raw, modifyPlanReq.State.Raw)
 
 	modifyPlanResp.Diagnostics.Append(diagnostics...)
+
+	modifyPlanResp.Diagnostics.Append(entryResource.validateRules(ctx, planned, modifyPlanReq.State.Raw)...)
+
+	if modifyPlanResp.Diagnostics.HasError() {
+		return
+	}
 
 	planned, err := entryResource.planCatalogName(planned)
 

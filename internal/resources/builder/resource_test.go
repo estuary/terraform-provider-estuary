@@ -401,10 +401,120 @@ func TestResourceModifyPlanSecretsHash(test *testing.T) {
 		}
 
 		if expected.warn {
-			warning, isAttribute := warnings[0].(diag.DiagnosticWithPath)
+			if _, located := warnings[0].(diag.DiagnosticWithPath); located || !strings.HasPrefix(warnings[0].Detail(), "config.password ") {
+				test.Errorf("%s: warning = %v, want it without an attribute path, naming config.password", name, warnings[0])
+			}
+		}
+	}
+}
 
-			if !isAttribute || !warning.Path().Equal(path.Root("config").AtName("password")) || !strings.Contains(warning.Detail(), "config.password") {
-				test.Errorf("%s: warning = %v, want it at config.password", name, warnings[0])
+// TestResourceModifyPlanValidatesConnectorRules checks that a plan breaking a connector rule fails, as when ignore_changes
+// keeps state values beside a valid configuration, unless the endpoint is unchanged, which the apply keeps as it is live.
+func TestResourceModifyPlanValidatesConnectorRules(test *testing.T) {
+	var ctx context.Context = context.Background()
+	var knownHosts string = "bastion.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX"
+	var tunnelPath *tftypes.AttributePath = configPath.WithAttributeName("ssh_forwarding")
+	var knownHostsPath *tftypes.AttributePath = tunnelPath.WithAttributeName("known_hosts")
+	var skipPath *tftypes.AttributePath = tunnelPath.WithAttributeName("skip_host_key_verification")
+	var keyHashPath *tftypes.AttributePath = tunnelPath.WithAttributeName("private_key_hash")
+	var imagePath *tftypes.AttributePath = tftypes.NewAttributePath().WithAttributeName(imageAttribute)
+	var spec CaptureSpec[endpoint.NetworkTunnel, testResource]
+
+	entry := NewCapture[endpoint.NetworkTunnel, testResource](testNamedConnector)().(*entryResource[captureDocument[endpoint.NetworkTunnel, testResource], CaptureSpec[endpoint.NetworkTunnel, testResource]])
+
+	spec.Endpoint.Connector.Image = testNamedConnector.Image
+	spec.Endpoint.Connector.Config.SSHForwarding = &endpoint.SSHForwarding{SSHEndpoint: "ssh://ec2-user@bastion.example.com:22"}
+
+	base, err := entry.codec.Value("movies", spec)
+
+	if err == nil {
+		base, err = entry.codec.secrets.nullSecrets(base)
+	}
+
+	if err != nil {
+		test.Fatal(err)
+	}
+
+	expectations := map[string]struct {
+		state   map[*tftypes.AttributePath]any
+		plan    map[*tftypes.AttributePath]any
+		create  bool
+		wantErr string
+	}{
+		"keeps the skip beside new known hosts": {
+			state:   map[*tftypes.AttributePath]any{skipPath: true},
+			plan:    map[*tftypes.AttributePath]any{skipPath: true, knownHostsPath: knownHosts},
+			wantErr: "config.ssh_forwarding: known_hosts and skip_host_key_verification are both set",
+		},
+		"keeps the known hosts beside a new skip": {
+			state:   map[*tftypes.AttributePath]any{knownHostsPath: knownHosts},
+			plan:    map[*tftypes.AttributePath]any{skipPath: true, knownHostsPath: knownHosts},
+			wantErr: "config.ssh_forwarding: known_hosts and skip_host_key_verification are both set",
+		},
+		"keeps unset known hosts without the skip": {
+			state:   map[*tftypes.AttributePath]any{skipPath: true},
+			wantErr: "config.ssh_forwarding: set known_hosts",
+		},
+		"replaces the skip with known hosts": {
+			state: map[*tftypes.AttributePath]any{skipPath: true},
+			plan:  map[*tftypes.AttributePath]any{knownHostsPath: knownHosts},
+		},
+		"known hosts not known yet": {
+			state: map[*tftypes.AttributePath]any{skipPath: true},
+			plan:  map[*tftypes.AttributePath]any{skipPath: true, knownHostsPath: tftypes.UnknownValue},
+		},
+		"unchanged tunnel without either":                {},
+		"tunnel without either, on a new entry":          {create: true, wantErr: "config.ssh_forwarding: set known_hosts"},
+		"tunnel without either, with a new image":        {plan: map[*tftypes.AttributePath]any{imagePath: "ghcr.io/estuary/source-test:v2"}, wantErr: "config.ssh_forwarding: set known_hosts"},
+		"tunnel without either, with its secret removed": {state: map[*tftypes.AttributePath]any{keyHashPath: "<hash>"}, wantErr: "config.ssh_forwarding: set known_hosts"},
+	}
+
+	for name, expected := range expectations {
+		var stateValue tftypes.Value = base
+		var planValue tftypes.Value = base
+
+		for path, raw := range expected.state {
+			stateValue, err = withValue(stateValue, path, raw)
+
+			if err != nil {
+				test.Fatal(err)
+			}
+		}
+
+		for path, raw := range expected.plan {
+			planValue, err = withValue(planValue, path, raw)
+
+			if err != nil {
+				test.Fatal(err)
+			}
+		}
+
+		if expected.create {
+			stateValue = tftypes.NewValue(base.Type(), nil)
+		}
+
+		var modifyPlanReq resource.ModifyPlanRequest = resource.ModifyPlanRequest{
+			State:  tfsdk.State{Schema: entry.codec.Schema(), Raw: stateValue},
+			Plan:   tfsdk.Plan{Schema: entry.codec.Schema(), Raw: planValue},
+			Config: tfsdk.Config{Schema: entry.codec.Schema(), Raw: planValue},
+		}
+		var modifyPlanResp resource.ModifyPlanResponse = resource.ModifyPlanResponse{Plan: modifyPlanReq.Plan}
+
+		entry.ModifyPlan(ctx, modifyPlanReq, &modifyPlanResp)
+
+		var errors diag.Diagnostics = modifyPlanResp.Diagnostics.Errors()
+
+		if expected.wantErr == "" && len(errors) > 0 {
+			test.Errorf("%s: errors %v, want none", name, errors)
+		}
+
+		if expected.wantErr != "" && (len(errors) != 1 || !strings.HasPrefix(errors[0].Detail(), expected.wantErr)) {
+			test.Errorf("%s: errors %v, want one starting with %q", name, errors, expected.wantErr)
+		}
+
+		for _, diagnostic := range errors {
+			if _, located := diagnostic.(diag.DiagnosticWithPath); located {
+				test.Errorf("%s: error %v, want it without an attribute path, whose source Terraform would print", name, diagnostic)
 			}
 		}
 	}

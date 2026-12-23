@@ -36,11 +36,12 @@ func TestSampleVariants(test *testing.T) {
 		database             string
 		batchAndChangeStream bool
 		sshTunnel            bool
+		skipHostKeys         bool
 	}{
-		"acmeCo/mongodb/change-stream": {"mongo:27017", "", false, false},
-		"acmeCo/mongodb/atlas":         {"mongodb+srv://cluster0.123456789.mongodb.net?authSource=admin", "shop,billing", false, false},
-		"acmeCo/mongodb/ssh-tunnel":    {"mongodb://123.4.567.89:27017", "", false, true},
-		"acmeCo/mongodb/batch":         {"mongo:27017", "", true, false},
+		"acmeCo/mongodb/change-stream": {"mongo:27017", "", false, false, false},
+		"acmeCo/mongodb/atlas":         {"mongodb+srv://cluster0.123456789.mongodb.net?authSource=admin", "shop,billing", false, false, false},
+		"acmeCo/mongodb/ssh-tunnel":    {"mongodb://123.4.567.89:27017", "", false, true, true},
+		"acmeCo/mongodb/batch":         {"mongo:27017", "", true, false, false},
 	}
 
 	if len(specs) != len(expectations) {
@@ -71,6 +72,10 @@ func TestSampleVariants(test *testing.T) {
 
 			if (config.NetworkTunnel != nil) != expected.sshTunnel {
 				test.Errorf("networkTunnel = %+v, want present = %v", config.NetworkTunnel, expected.sshTunnel)
+			}
+
+			if config.NetworkTunnel != nil && config.NetworkTunnel.SSHForwarding.SkipHostKeyVerification != expected.skipHostKeys {
+				test.Errorf("skipHostKeyVerification = %v, want %v", config.NetworkTunnel.SSHForwarding.SkipHostKeyVerification, expected.skipHostKeys)
 			}
 		})
 	}

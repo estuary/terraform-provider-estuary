@@ -159,16 +159,16 @@ func (check credentialsValidator) ValidateString(_ context.Context, validateReq 
 	}
 
 	if check.credentials == catalog.CredentialsPassword {
-		validateResp.Diagnostics.AddAttributeError(validateReq.Path, "Password in connection string",
-			"A password, such as user:password@ or a password option, would be stored in plain text in state and logs. "+
-				"Keep only the user, as in user@hostname, and authenticate with the connector's write-only attributes instead, such as private_key.")
+		validateResp.Diagnostics.AddError("Password in connection string", pathText(validateReq.Path)+": "+
+			"a password, such as user:password@ or a password option, would be stored in plain text in state and logs. "+
+			"Keep only the user, as in user@hostname, and authenticate with the connector's write-only attributes instead, such as private_key.")
 
 		return
 	}
 
-	validateResp.Diagnostics.AddAttributeError(validateReq.Path, "Credentials in connection string",
-		"Credentials, such as user:password@ or a password, token, API key or signature option, would be stored in plain text in state and logs. "+
-			"Set them in the connector's write-only attributes instead, such as password or a header value.")
+	validateResp.Diagnostics.AddError("Credentials in connection string", pathText(validateReq.Path)+": "+
+		"credentials, such as user:password@ or a password, token, API key or signature option, would be stored in plain text in state and logs. "+
+		"Set them in the connector's write-only attributes instead, such as password or a header value.")
 }
 
 // AttributeCredentials returns which credentials a schema attribute rejects in connection URIs, CredentialsAllowed when

@@ -80,6 +80,7 @@ resource "estuary_source_postgres" "private" {
       ssh_forwarding = {
         ssh_endpoint = "ssh://admin@123.4.567.90:22"
         private_key  = var.ssh_private_key
+        known_hosts  = "123.4.567.90 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX"
       }
     }
 
@@ -230,6 +231,7 @@ Required:
 
 Optional:
 
+- `aws_rds_endpoint` (String) Host or host:port of the RDS or Aurora endpoint the connector generates its authentication tokens for, with 'AWSIAM'. Only needed when address points at something in front of the database, such as a PrivateLink endpoint or a load balancer. Defaults to address. The port defaults to 5432. The plan rejects credentials in it, such as user:password@ or a password, token, API key or signature option, as state and logs would hold them in plain text. Credentials found in the live value show as ***.
 - `aws_region` (String) AWS region of the database (e.g., 'us-east-1'), with 'AWSIAM'.
 - `aws_role_arn` (String) ARN of the IAM role Estuary assumes to connect, with 'AWSIAM'. See https://docs.estuary.dev/guides/iam-auth/aws/.
 - `azure_client_id` (String) Client ID of the Azure app registration used for Microsoft Entra authentication, with 'AzureIAM'.
@@ -271,8 +273,8 @@ Required:
 
 Optional:
 
-- `known_hosts` (String) Host keys of the SSH server the connector verifies it against, in OpenSSH known_hosts format, one per line, as ssh-keyscan prints them (e.g., '[bastion.example.com]:2222 ssh-ed25519 AAAA...').
-- `skip_host_key_verification` (Boolean) Connects without verifying the host key of the SSH server. The dashboard hides it: prefer known_hosts.
+- `known_hosts` (String) Host keys of the SSH server the connector verifies it against, in OpenSSH known_hosts format, one per line, as ssh-keyscan prints them (e.g., '[bastion.example.com]:2222 ssh-ed25519 AAAA...'). Every line must be a host key entry, a comment or blank, with at least one entry. Leave it out rather than empty or blank. Set known_hosts or skip_host_key_verification = true, not both.
+- `skip_host_key_verification` (Boolean) Connects without verifying the host key of the SSH server, which leaves the connection open to man-in-the-middle attacks. Set skip_host_key_verification = true or known_hosts, not both; false is the same as leaving it out.
 
 Read-Only:
 

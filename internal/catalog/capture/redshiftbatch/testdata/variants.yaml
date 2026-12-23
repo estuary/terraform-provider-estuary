@@ -26,12 +26,12 @@ captures:
           database: analytics
           networkTunnel:
             sshForwarding:
-              sshEndpoint: ssh://ec2-user@ec2-198-51-100-7.compute-1.amazonaws.com:22
+              sshEndpoint: ssh://ec2-user@ec2-123-4-567-89.compute-1.amazonaws.com:22
               privateKey: |
                 -----BEGIN RSA PRIVATE KEY-----
                 <private-key>
                 -----END RSA PRIVATE KEY-----
-              knownHosts: "ec2-198-51-100-7.compute-1.amazonaws.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample"
+              skipHostKeyVerification: true
     bindings:
       - resource: { name: orders, schema: shop, table: orders, cursor: [updated_at], poll: 15m }
         target: acmeCo/redshift-batch/orders

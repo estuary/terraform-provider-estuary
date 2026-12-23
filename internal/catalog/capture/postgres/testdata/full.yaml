@@ -7,7 +7,7 @@ captures:
       connector:
         image: ghcr.io/estuary/source-amazon-aurora-postgres:v3
         config:
-          address: my-cluster.cluster-123456789.us-east-1.rds.amazonaws.com:5432
+          address: estuary-nlb-123456789.elb.us-east-1.amazonaws.com:5432
           user: flow_capture
           database: analytics
           historyMode: true
@@ -15,6 +15,7 @@ captures:
             auth_type: AWSIAM
             aws_region: us-east-1
             aws_role_arn: arn:aws:iam::123456789012:role/estuary-aurora-capture
+            aws_rds_endpoint: my-cluster.cluster-123456789.us-east-1.rds.amazonaws.com
           discoveryFilters:
             include_schemas:
               - public
@@ -50,6 +51,7 @@ captures:
                 -----BEGIN RSA PRIVATE KEY-----
                 <private-key>
                 -----END RSA PRIVATE KEY-----
+              knownHosts: "ec2-123-4-567-89.compute-1.amazonaws.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICgvE6rQYkfQGXKCdDuM5E0v1DG4uDzGqizWTZBE/9QX"
     bindings:
       - resource:
           namespace: public

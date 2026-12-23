@@ -36,6 +36,12 @@ type BindingsIdentifier interface {
 	ResourcePath(resource map[string]any) (string, error)
 }
 
+// Validator is implemented by spec structs with rules across their fields, which the connector enforces at publish.
+// Validate reads only the fields tagged validate:"input".
+type Validator interface {
+	Validate() error
+}
+
 // ConnectorSchema holds a connector's endpoint and resource JSON schemas, kept as test snapshots.
 type ConnectorSchema struct {
 	Endpoint map[string]any `json:"endpoint"`

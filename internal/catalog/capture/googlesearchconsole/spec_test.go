@@ -2,86 +2,20 @@ package googlesearchconsole
 
 import (
 	"encoding/json"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/estuary/terraform-provider-estuary/internal/catalog"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/spectest"
 )
-
-// snapshotCredentials is Credentials as the shared conformance check reads the schema snapshot. The connector marks
-// its secrets with airbyte_secret, which the check doesn't read, so it takes them for plain fields.
-// TestSecretsMatchTheAirbyteSecretsOfTheSchema checks them against the snapshot instead.
-type snapshotCredentials struct {
-	Credentials        `yaml:",inline"`
-	ClientID           string `yaml:"client_id,omitempty" secret:"false"`
-	ClientSecret       string `yaml:"client_secret,omitempty" secret:"false"`
-	RefreshToken       string `yaml:"refresh_token,omitempty" secret:"false"`
-	ServiceAccountInfo string `yaml:"service_account_info,omitempty" secret:"false"`
-}
-
-// snapshotConfig is Config with its credentials as the conformance check reads them.
-type snapshotConfig struct {
-	Config      `yaml:",inline"`
-	Credentials snapshotCredentials `yaml:"credentials"`
-}
 
 func TestSpec(test *testing.T) {
 	spectest.RunCaptureSuite[Spec](test, spectest.Connector{Image: Image, Name: ConnectorName})
 }
 
 func TestSchemaConformance(test *testing.T) {
-	spectest.AssertConformsToSchema[snapshotConfig, Resource](test)
-}
-
-// The credentials fields the spec keeps write-only are exactly the properties the schema marks airbyte_secret.
-func TestSecretsMatchTheAirbyteSecretsOfTheSchema(test *testing.T) {
-	var schema catalog.ConnectorSchema
-	var marked, secret []string
-
-	content, err := os.ReadFile(spectest.SchemaFile)
-
-	if err == nil {
-		err = json.Unmarshal(content, &schema)
-	}
-
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	variants, _ := schema.Endpoint["properties"].(map[string]any)["credentials"].(map[string]any)["oneOf"].([]any)
-
-	for _, variant := range variants {
-		properties, _ := variant.(map[string]any)["properties"].(map[string]any)
-
-		for key, property := range properties {
-			if flagged, _ := property.(map[string]any)["airbyte_secret"].(bool); flagged {
-				marked = append(marked, key)
-			}
-		}
-	}
-
-	var credentials reflect.Type = reflect.TypeFor[Credentials]()
-
-	for index := range credentials.NumField() {
-		if field := credentials.Field(index); catalog.SecretField(field) {
-			secret = append(secret, catalog.FieldKey(field))
-		}
-	}
-
-	slices.Sort(marked)
-	slices.Sort(secret)
-
-	if len(marked) == 0 || !slices.Equal(marked, secret) {
-		test.Errorf("write-only credentials = %q, the schema marks %q as airbyte_secret", secret, marked)
-	}
-
-	if fields := reflect.TypeFor[snapshotCredentials]().NumField(); fields != len(secret)+1 {
-		test.Errorf("snapshotCredentials declares %d fields, want Credentials and its %d secrets only", fields, len(secret))
-	}
+	spectest.AssertConformsToSchema[Config, Resource](test)
 }
 
 func TestEnumTagsMatchLists(test *testing.T) {

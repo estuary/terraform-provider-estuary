@@ -16,13 +16,18 @@ materializations:
             endpoint: https://psrc-12345.us-east-2.aws.confluent.cloud
             username: <registry-key>
             password: <registry-secret>
+            subject_name_strategy: Unique
           compression: zstd
           avro_logical_types: false
           topic_partitions: 12
           topic_replication_factor: 2
+          advanced:
+            feature_flags: example_flag
     bindings:
       - resource:
           topic: orders
+          avro_record_name: com.example.orders.Order
+          subject_name_strategy: TopicNameStrategy
         source: acmeCo/orders
         fields:
           recommended: true

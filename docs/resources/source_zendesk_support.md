@@ -144,6 +144,7 @@ Required:
 
 Optional:
 
+- `advanced` (Attributes) Advanced Zendesk connector settings. (see [below for nested schema](#nestedatt--config--advanced))
 - `start_date` (String) Captures only the data created or changed at or after this UTC time, as YYYY-MM-DDTHH:MM:SSZ. Defaults to 30 days before the capture is created.
 
 <a id="nestedatt--config--credentials"></a>
@@ -171,6 +172,14 @@ Read-Only:
 - `client_secret_hash` (String, Sensitive) Salted hash of client_secret, detecting its changes without storing it.
 - `password_hash` (String, Sensitive) Salted hash of password, detecting its changes without storing it.
 - `refresh_token_hash` (String, Sensitive) Salted hash of refresh_token, detecting its changes without storing it.
+
+
+<a id="nestedatt--config--advanced"></a>
+### Nested Schema for `config.advanced`
+
+Optional:
+
+- `feature_flags` (String) Experimental connector settings. Change them only as directed by Estuary support.
 
 
 

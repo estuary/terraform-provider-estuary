@@ -19,7 +19,7 @@ func TestSchemaConformance(test *testing.T) {
 }
 
 func TestEnumTagsMatchLists(test *testing.T) {
-	spectest.AssertEnumTags[Spec](test, AuthTypes, MessageFormats, Compressions, kafka.SASLMechanisms, kafka.TLSSettings, materialization.OnIncompatibleSchemaChanges, materialization.TargetNamingStrategies)
+	spectest.AssertEnumTags[Spec](test, AuthTypes, MessageFormats, Compressions, SubjectNameStrategies, kafka.SASLMechanisms, kafka.TLSSettings, materialization.OnIncompatibleSchemaChanges, materialization.TargetNamingStrategies)
 }
 
 func TestSampleVariants(test *testing.T) {
@@ -79,7 +79,17 @@ func TestSampleFullSpec(test *testing.T) {
 		test.Errorf("avro_logical_types = %v, want an explicit false", config.AvroLogicalTypes)
 	}
 
-	spectest.AssertMaterializationResources(test, spec.Bindings, []Resource{{Topic: "orders"}, {Topic: "customers"}})
+	if config.SchemaRegistry == nil || config.SchemaRegistry.SubjectNameStrategy != SubjectNameUnique {
+		test.Error("expected Unique as the schema registry subject name strategy")
+	}
+	if config.Advanced == nil || config.Advanced.FeatureFlags != "example_flag" {
+		test.Errorf("advanced = %+v, want feature_flags set", config.Advanced)
+	}
+
+	spectest.AssertMaterializationResources(test, spec.Bindings, []Resource{
+		{Topic: "orders", AvroRecordName: "com.example.orders.Order", SubjectNameStrategy: SubjectNameTopic},
+		{Topic: "customers"},
+	})
 
 	if spec.Bindings[1].Fields == nil || !slices.Equal(spec.Bindings[1].Fields.Exclude, []string{"payload"}) {
 		test.Errorf("customers fields = %+v, want exclude [payload]", spec.Bindings[1].Fields)

@@ -150,6 +150,11 @@ Required:
 
 - `topic` (String) Kafka topic to materialize into, which the connector creates when it doesn't exist. Changing it on an existing binding moves it to a new table, which the connector backfills from the start of the collection, leaving the old table in place.
 
+Optional:
+
+- `avro_record_name` (String) Full Avro record name for this topic, such as com.example.orders.Order. Changing it leaves records with both names in the topic.
+- `subject_name_strategy` (String) Overrides config.schema_registry.subject_name_strategy for this topic with 'Unique' or 'TopicNameStrategy'.
+
 
 <a id="nestedatt--bindings--backfill"></a>
 ### Nested Schema for `bindings.backfill`
@@ -185,6 +190,7 @@ Required:
 
 Optional:
 
+- `advanced` (Attributes) Advanced Kafka connector settings. (see [below for nested schema](#nestedatt--config--advanced))
 - `avro_logical_types` (Boolean) Registers Avro schemas with logical types, so date-time fields such as flow_published_at are timestamps instead of strings. Defaults to true. Changing it on an existing materialization changes the type of those fields in its topics, which can break their consumers.
 - `compression` (String) Compression of the messages: 'none', 'gzip', 'lz4' (default), 'snappy' or 'zstd'. Not every broker supports every algorithm.
 - `schema_registry` (Attributes) Schema registry the Avro schemas of the messages are registered in, required with 'Avro'. (see [below for nested schema](#nestedatt--config--schema_registry))
@@ -210,6 +216,14 @@ Read-Only:
 - `password_hash` (String, Sensitive) Salted hash of password, detecting its changes without storing it.
 
 
+<a id="nestedatt--config--advanced"></a>
+### Nested Schema for `config.advanced`
+
+Optional:
+
+- `feature_flags` (String) Experimental connector settings. Change them only as directed by Estuary support.
+
+
 <a id="nestedatt--config--schema_registry"></a>
 ### Nested Schema for `config.schema_registry`
 
@@ -218,6 +232,10 @@ Required:
 - `endpoint` (String) URL of the schema registry API (e.g., 'https://psrc-12345.us-east-2.aws.confluent.cloud'). The plan rejects credentials in it, such as user:password@ or a password, token, API key or signature option, as state and logs would hold them in plain text: set them in username and password. Credentials found in the live value show as ***.
 - `password` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Password of the schema registry user, the secret of a Confluent Cloud schema registry API key. Write-only.
 - `username` (String) User of the schema registry, the key of a Confluent Cloud schema registry API key.
+
+Optional:
+
+- `subject_name_strategy` (String) 'Unique' (default) names each subject after the topic and a hash of the schema. 'TopicNameStrategy' registers new versions under the topic name followed by '-key' or '-value'.
 
 Read-Only:
 

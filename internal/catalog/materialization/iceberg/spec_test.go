@@ -185,7 +185,7 @@ func TestSampleFullSpec(test *testing.T) {
 		test.Errorf("minimal binding = %+v, want no fields or namespace", spec.Bindings[0])
 	}
 
-	if customers.Resource.Namespace != "crm" || customers.Resource.AdditionalTableProperties["write.parquet.compression-codec"] != "zstd" {
+	if customers.Resource.PartitionBy != "days(created_at)" || customers.Resource.Namespace != "crm" || customers.Resource.AdditionalTableProperties["write.parquet.compression-codec"] != "zstd" {
 		test.Errorf("customers resource = %+v", customers.Resource)
 	}
 

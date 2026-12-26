@@ -276,6 +276,7 @@ Optional:
 
 - `additional_table_properties` (Map of String) Iceberg table properties set when the table is created (e.g., 'write.parquet.compression-codec' = 'zstd'). They can't be changed afterwards.
 - `namespace` (String) Namespace of the table, overriding config.namespace. Omitted, it keeps the live one, and a new binding gets the one target_naming names, as in the dashboard, or the endpoint default without target_naming. Changing it on an existing binding moves it to a new table, which the connector backfills from the start of the collection, leaving the old table in place.
+- `partition_by` (String) Comma-separated field names or Spark partition transforms such as days(created_at), bucket(16, id). Changes apply to new writes. Existing data keeps its partitioning until rewritten.
 
 
 <a id="nestedatt--bindings--backfill"></a>

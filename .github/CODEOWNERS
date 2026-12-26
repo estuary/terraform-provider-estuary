@@ -11,4 +11,5 @@
 # serves, so changes to it need operations' approval too.
 /.github/workflows/release.yaml           @estuary/operations
 /.goreleaser.yaml                         @estuary/operations
+/tools/releasenotes/                      @estuary/operations
 /.github/actions/                         @estuary/operations

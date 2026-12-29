@@ -24,6 +24,8 @@ const (
 	DisableKey      string = "disable"
 	ShardsKey       string = "shards"
 	ShardFlagsKey   string = "flags"
+	SopsKey         string = "sops"
+	ResetKey        string = "reset"
 )
 
 // BindingCollection returns a binding document's collection: the capture target or materialization source.

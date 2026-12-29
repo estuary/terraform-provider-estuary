@@ -1,6 +1,7 @@
 package sourcezendesksupport
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/estuary/terraform-provider-estuary/internal/catalog"
@@ -197,6 +198,34 @@ func TestZendeskSupportSecretsAreWriteOnly(test *testing.T) {
 		if path := resourcetest.ConfigPath("credentials", name); entry.WriteOnly(path) {
 			test.Errorf("%s is a secret, want it readable in state", path)
 		}
+	}
+}
+
+// Backends refuse to publish a secret in plaintext, and the connector's schema leaves the expiry readable.
+func TestZendeskSupportTokenExpiryIsNotASecretForBackends(test *testing.T) {
+	var credentials zendesksupport.Credentials = zendesksupport.Credentials{
+		Title:                native.CredentialsTitleOAuth,
+		OAuthClient:          native.OAuthClient{ClientID: "<client-id>", ClientSecret: "<client-secret>"},
+		RefreshToken:         "<refresh-token>",
+		AccessToken:          "<access-token>",
+		AccessTokenExpiresAt: "2026-01-01T02:00:00Z",
+	}
+	var want []string = []string{credentials.AccessToken, credentials.ClientID, credentials.ClientSecret, credentials.RefreshToken}
+
+	entry := resourcetest.NewCapture[zendesksupport.Config, zendesksupport.Resource](test, New, connector, zendeskSupportLive)
+
+	var state tftypes.Value = entry.ImportState(test, "acmeCo/support/source-zendesk-support-native", false)
+
+	published, _ := entry.Apply(test, "acmeCo/support", zendeskSupportSpec(true, zendesksupport.Config{Subdomain: "acme", Credentials: credentials}), state)
+
+	var publishedCredentials map[string]any = utils.Lookup(published, catalog.EndpointKey, catalog.ConnectorKey, catalog.ConfigKey, "credentials")
+
+	if publishedCredentials["access_token_expires_at"] != credentials.AccessTokenExpiresAt {
+		test.Errorf("published access_token_expires_at = %v, want the configured %s", publishedCredentials["access_token_expires_at"], credentials.AccessTokenExpiresAt)
+	}
+
+	if secrets := slices.Sorted(slices.Values(entry.Backend.Secrets)); !slices.Equal(secrets, want) {
+		test.Errorf("secrets given to the backend = %q, want %q", secrets, want)
 	}
 }
 

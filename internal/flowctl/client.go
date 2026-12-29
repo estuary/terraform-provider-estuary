@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/estuary/terraform-provider-estuary/internal/catalog"
+	"github.com/estuary/terraform-provider-estuary/internal/commons/masking"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
@@ -56,19 +57,7 @@ func inWorkspace(files map[string][]byte, use func(directory string) error) erro
 
 // maskedContext returns ctx masking the token and ctx secrets in logs, along with their patterns, compiled once.
 func (client *Client) maskedContext(ctx context.Context) (context.Context, []*regexp.Regexp) {
-	var secrets []string = catalog.Secrets(ctx)
-
-	if client.apiToken != "" {
-		secrets = append(secrets, client.apiToken)
-	}
-
-	if len(secrets) == 0 {
-		return ctx, nil
-	}
-
-	var patterns []*regexp.Regexp = secretPatterns(secrets)
-
-	return tflog.MaskLogRegexes(ctx, patterns...), patterns
+	return masking.Context(ctx, client.apiToken)
 }
 
 // execCommand runs flowctl, masking the token and ctx secrets in logs and errors.
@@ -105,7 +94,7 @@ func (client *Client) execCommandIn(ctx context.Context, environment []string, a
 	})
 
 	if err := command.Run(); err != nil {
-		var output string = maskStrings(stderr.String(), patterns)
+		var output string = masking.Text(stderr.String(), patterns)
 		return nil, fmt.Errorf("flowctl %s: %w\nstderr: %s", strings.Join(arguments, " "), err, output)
 	}
 
@@ -146,7 +135,7 @@ func (client *Client) connectorContext(ctx context.Context, message string, file
 
 	logContext, patterns := client.maskedContext(ctx)
 
-	tflog.Debug(logContext, message, map[string]any{"spec": maskedSpec(files[specFile], patterns)})
+	tflog.Debug(logContext, message, map[string]any{"spec": masking.Spec(files[specFile], patterns)})
 
 	return ctx, cancel
 }

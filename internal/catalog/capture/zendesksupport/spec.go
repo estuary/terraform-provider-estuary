@@ -23,7 +23,7 @@ var CredentialsTitles = []native.CredentialsTitle{
 
 // Credentials is the Zendesk authentication, using the fields of its Title. The connector rewrites the OAuth tokens
 // and AccessTokenExpiresAt each time it refreshes the access token, so AccessTokenExpiresAt is write-only like them,
-// through its key: read back, each refresh would show as a change.
+// through its tag: read back, each refresh would show as a change.
 type Credentials struct {
 	Title                native.CredentialsTitle `yaml:"credentials_title" secret:"false" enum:"Email & API Token,OAuth Credentials" description:"Authentication method: 'Email & API Token' (an agent's email and a Zendesk API token) or 'OAuth Credentials' (an OAuth client with the tokens it was granted, as the dashboard login stores). Only the attributes of the selected method are used."`
 	Username             string                  `yaml:"username,omitempty" description:"Email of the Zendesk agent the API token belongs to, with 'Email & API Token'."`
@@ -31,7 +31,7 @@ type Credentials struct {
 	native.OAuthClient   `yaml:",inline"`
 	RefreshToken         string `yaml:"refresh_token,omitempty" description:"Refresh token the OAuth client was granted, with 'OAuth Credentials'. The connector replaces it each time it refreshes the access token. Leave it out of a capture authenticated through the dashboard login. Write-only."`
 	AccessToken          string `yaml:"access_token,omitempty" description:"Access token the OAuth client was granted, with 'OAuth Credentials'. The connector replaces it when it expires. Leave it out of a capture authenticated through the dashboard login. Write-only."`
-	AccessTokenExpiresAt string `yaml:"access_token_expires_at,omitempty" description:"UTC time access_token expires at, as YYYY-MM-DDTHH:MM:SSZ, with 'OAuth Credentials'. The connector replaces it with each new access token, so Terraform sets it and never reads it back. Leave it out of a capture authenticated through the dashboard login. Write-only."`
+	AccessTokenExpiresAt string `yaml:"access_token_expires_at,omitempty" secret:"false" write-only:"true" description:"UTC time access_token expires at, as YYYY-MM-DDTHH:MM:SSZ, with 'OAuth Credentials'. The connector replaces it with each new access token, so Terraform sets it and never reads it back. Leave it out of a capture authenticated through the dashboard login. Write-only."`
 }
 
 // Config is the source-zendesk-support-native connector configuration.

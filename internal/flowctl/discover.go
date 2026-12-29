@@ -5,19 +5,12 @@ import (
 	"path/filepath"
 
 	"github.com/estuary/terraform-provider-estuary/internal/catalog"
+	commoncatalog "github.com/estuary/terraform-provider-estuary/internal/commons/catalog"
 )
 
 // discoveredResources returns each binding resource of the discovered capture name, by target, none without it.
 func discoveredResources(tree *catalogTree, name string) map[string]map[string]any {
-	var resources map[string]map[string]any = map[string]map[string]any{}
-
-	for _, binding := range catalog.Bindings(tree.capture(name)) {
-		if target := catalog.BindingCollection(binding); target != "" {
-			resources[target] = catalog.BindingResource(binding)
-		}
-	}
-
-	return resources
+	return commoncatalog.ResourcesByTarget(tree.capture(name))
 }
 
 // discover runs flowctl discover on the workspace spec file, on dataPlane, and reads the discovered catalog tree back.

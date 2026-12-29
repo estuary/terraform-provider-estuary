@@ -21,7 +21,7 @@ terraform {
 }
 ```
 
-Then run `terraform init`. The provider runs [`flowctl`](https://docs.estuary.dev/concepts/flowctl/) to reach Estuary, so it must be installed where Terraform runs.
+Then run `terraform init`. By default, the provider runs [`flowctl`](https://docs.estuary.dev/concepts/flowctl/) to reach Estuary, so it must be installed where Terraform runs. To run without it, set `backend = "graphql"` in the provider block, see [Backends](https://registry.terraform.io/providers/estuary/estuary/latest/docs#backends).
 
 ## Your First Capture
 

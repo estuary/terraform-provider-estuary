@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 var _ provider.Provider = &EstuaryProvider{}
@@ -51,11 +52,11 @@ func (estuaryProvider *EstuaryProvider) Schema(_ context.Context, _ provider.Sch
 		Description: "Manages Estuary captures (sources) and materializations (destinations).",
 		Attributes: map[string]schema.Attribute{
 			"backend": schema.StringAttribute{
-				Description: "How the provider reaches Estuary. Defaults to " + defaultBackend + ", currently the only backend. " +
-					"Can also be set through ESTUARY_BACKEND.",
+				Description: "How the provider reaches Estuary: " + flowctlBackend + " runs the flowctl CLI, and " + graphqlBackend +
+					" calls Estuary's API without it. Defaults to " + defaultBackend + ". Can also be set through ESTUARY_BACKEND.",
 				Optional: true,
 				Validators: []validator.String{
-					stringvalidator.OneOfCaseInsensitive(defaultBackend),
+					stringvalidator.OneOfCaseInsensitive(supportedBackends...),
 				},
 			},
 			"token": schema.StringAttribute{
@@ -71,7 +72,7 @@ func (estuaryProvider *EstuaryProvider) Schema(_ context.Context, _ provider.Sch
 				Optional: true,
 			},
 			"flowctl_path": schema.StringAttribute{
-				Description: "Path to the flowctl binary. Defaults to flowctl on PATH.",
+				Description: "Path to the flowctl binary. Defaults to flowctl on PATH. Only the " + flowctlBackend + " backend uses it.",
 				Optional:    true,
 			},
 			"data_plane": schema.StringAttribute{
@@ -130,6 +131,8 @@ func (estuaryProvider *EstuaryProvider) Configure(ctx context.Context, configure
 		backend = defaultBackend
 	}
 
+	tflog.Debug(ctx, "Selecting the Estuary backend", map[string]any{"backend": backend})
+
 	if token == "" {
 		configureResp.Diagnostics.AddError(
 			"Missing Estuary auth token", "Set the token attribute of the provider, or the FLOW_AUTH_TOKEN environment variable.",
@@ -143,7 +146,7 @@ func (estuaryProvider *EstuaryProvider) Configure(ctx context.Context, configure
 	})
 
 	if err != nil {
-		configureResp.Diagnostics.AddError("Unsupported Estuary backend", err.Error())
+		configureResp.Diagnostics.AddError("Estuary backend unavailable", err.Error())
 		return
 	}
 

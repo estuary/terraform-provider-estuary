@@ -1,0 +1,6 @@
+query ConnectorSpec($image: String!) {
+  connectorSpec(fullImageName: $image) {
+    imageTag
+    endpointSpecSchema
+  }
+}

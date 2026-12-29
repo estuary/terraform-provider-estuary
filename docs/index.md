@@ -15,10 +15,8 @@ New to the provider? Start with the [Getting Started](https://registry.terraform
 | Requirement | Version |
 |---|---|
 | Terraform | >= 1.11 |
-| [`flowctl`](https://docs.estuary.dev/concepts/flowctl/) | Latest, on `PATH` or set through `flowctl_path` |
+| [`flowctl`](https://docs.estuary.dev/concepts/flowctl/) | Latest, only for the `flowctl` [backend](#backends) |
 | Estuary account | [Sign up for free](https://dashboard.estuary.dev) |
-
-The provider runs `flowctl` to reach Estuary, so it must be installed where Terraform runs.
 
 ## Example Usage
 
@@ -37,6 +35,24 @@ terraform {
 # Provider for the acmeCo/ tenant, authenticated by FLOW_AUTH_TOKEN.
 provider "estuary" {
   tenant = "acmeCo/"
+}
+```
+
+## Backends
+
+The provider reaches Estuary through one of two backends, chosen by `backend`:
+
+| `backend` | How it works | Requires |
+|---|---|---|
+| `flowctl` (default) | Runs the `flowctl` CLI | [`flowctl`](https://docs.estuary.dev/concepts/flowctl/) installed where Terraform runs, on `PATH` or set through `flowctl_path` |
+| `graphql` | Calls Estuary's GraphQL API | HTTPS access to `api.estuary.dev` and `config-encryption.estuary.dev` |
+
+Both use the same configuration, token and state, so changing `backend` alone plans no changes.
+
+```hcl
+provider "estuary" {
+  tenant  = "acmeCo/"
+  backend = "graphql"
 }
 ```
 
@@ -60,9 +76,9 @@ An attribute set in the provider block overrides its environment variable. Every
 
 ### Optional
 
-- `backend` (String) How the provider reaches Estuary. Defaults to flowctl, currently the only backend. Can also be set through ESTUARY_BACKEND.
+- `backend` (String) How the provider reaches Estuary: flowctl runs the flowctl CLI, and graphql calls Estuary's API without it. Defaults to flowctl. Can also be set through ESTUARY_BACKEND.
 - `data_plane` (String) Data plane (e.g., ops/dp/public/example-data-plane) that new captures and materializations are created in, unless they set their own data_plane. Required for BYOC or a non-default public data plane, unless every resource sets its own. Defaults to the first data plane of your storage mapping. Existing captures and materializations keep their data plane, so changing this affects only the ones created afterwards. Can also be set through ESTUARY_DATA_PLANE.
-- `flowctl_path` (String) Path to the flowctl binary. Defaults to flowctl on PATH.
+- `flowctl_path` (String) Path to the flowctl binary. Defaults to flowctl on PATH. Only the flowctl backend uses it.
 - `tenant` (String) Prefix added to every capture and materialization name that doesn't already start with it, such as acmeCo/ or acmeCo/dev/. A missing trailing slash is added. Collection names you write yourself aren't prefixed. Can also be set through ESTUARY_TENANT.
 - `token` (String, Sensitive) Estuary refresh token, from the dashboard under Admin > CLI-API. Access tokens also work but expire, so use a refresh token in CI/CD. Can also be set through FLOW_AUTH_TOKEN, and one of them is required.
 

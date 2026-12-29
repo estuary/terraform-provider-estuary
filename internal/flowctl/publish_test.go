@@ -15,6 +15,7 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/common/endpoint"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/materialization"
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/materialization/dekaf"
+	commoncatalog "github.com/estuary/terraform-provider-estuary/internal/commons/catalog"
 	"github.com/estuary/terraform-provider-estuary/internal/utils"
 	"gopkg.in/yaml.v3"
 )
@@ -312,7 +313,7 @@ collections:
 		test.Errorf("bindings = %v, want only the declared one, with the discovered metadata", bindings)
 	}
 
-	keepCollections(tree, []string{"acmeCo/users"})
+	commoncatalog.KeepCollections(tree, []string{"acmeCo/users"})
 
 	var collections map[string]any = tree.files["flow.yaml"]["collections"].(map[string]any)
 	users, defined := collections["acmeCo/users"].(map[string]any)
@@ -321,8 +322,8 @@ collections:
 		test.Errorf("collections = %v, want only acmeCo/users, defined from the discovered users collection", collections)
 	}
 
-	if err := requireCollections(tree, []string{"acmeCo/users", "acmeCo/missing"}); err == nil || !strings.Contains(err.Error(), "acmeCo/missing") || strings.Contains(err.Error(), "acmeCo/users") {
-		test.Errorf("requireCollections error = %v, want only acmeCo/missing named as undefined", err)
+	if err := commoncatalog.RequireCollections(tree, []string{"acmeCo/users", "acmeCo/missing"}); err == nil || !strings.Contains(err.Error(), "acmeCo/missing") || strings.Contains(err.Error(), "acmeCo/users") {
+		test.Errorf("RequireCollections error = %v, want only acmeCo/missing named as undefined", err)
 	}
 }
 
@@ -561,7 +562,7 @@ collections:
 			test.Fatalf("withDeclaredBindings: %v", err)
 		}
 
-		keepCollections(tree, []string{"acmeCo/merged"})
+		commoncatalog.KeepCollections(tree, []string{"acmeCo/merged"})
 
 		var collections map[string]any = tree.files["flow.yaml"]["collections"].(map[string]any)
 		merged, _ := collections["acmeCo/merged"].(map[string]any)
@@ -656,27 +657,5 @@ func TestWithDeclaredBindingsRejectsAmbiguousBindings(test *testing.T) {
 
 	if err := withDeclaredBindings(tree, name, declared, nil, true); err == nil || !strings.Contains(err.Error(), "2 declared bindings of acmeCo/http/events") {
 		test.Errorf("withDeclaredBindings error = %v, want the ambiguous bindings of acmeCo/http/events rejected", err)
-	}
-}
-
-func TestPublicationErrorMarksConflicts(test *testing.T) {
-	expectations := map[string]struct {
-		err      error
-		conflict bool
-	}{
-		"expected publication ID not matched": {errors.New("stderr: expected publication ID 0000000000000000 was not matched (it's actually 117efc2f6100029f)"), true},
-		"build failure":                       {errors.New("stderr: failed with status: buildFailed"), false},
-	}
-
-	for name, expected := range expectations {
-		var got error = publicationError(expected.err)
-
-		if errors.Is(got, catalog.ErrPublicationConflict) != expected.conflict || got.Error() != expected.err.Error() || !errors.Is(got, expected.err) {
-			test.Errorf("%s: publicationError = %v, want the same error, conflict %v", name, got, expected.conflict)
-		}
-	}
-
-	if publicationError(nil) != nil {
-		test.Error("publicationError(nil) != nil")
 	}
 }

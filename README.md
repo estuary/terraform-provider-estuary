@@ -32,13 +32,17 @@ We recommend starting from [Getting Started](https://registry.terraform.io/provi
 |---|---|
 | Terraform | >= 1.11 |
 | Go (for local development) | >= 1.27 |
-| `flowctl` CLI | Latest, available on `PATH` or set through `flowctl_path` |
+| `flowctl` CLI | Latest, only for the `flowctl` backend |
 | Estuary account | [Sign up for free](https://dashboard.estuary.dev) |
 
-> [!WARNING]
-> Currently, `flowctl` is the only backend the provider supports for acting on the Estuary platform, so it must be installed on the host where Terraform runs.
+The provider reaches Estuary through one of two backends, chosen by `backend`:
 
-Install `flowctl` by following the [official docs](https://docs.estuary.dev/concepts/flowctl/).
+| `backend` | How it works | Requires |
+|---|---|---|
+| `flowctl` (default) | Runs the `flowctl` CLI | [`flowctl`](https://docs.estuary.dev/concepts/flowctl/) installed where Terraform runs, on `PATH` or set through `flowctl_path` |
+| `graphql` | Calls Estuary's GraphQL API | HTTPS access to `api.estuary.dev` and `config-encryption.estuary.dev` |
+
+Both use the same configuration, token and state, so changing `backend` alone plans no changes.
 
 ---
 
@@ -119,7 +123,7 @@ Connectors configured the same way share one page, with examples and every attri
 |---|---|---|
 | [Go](https://go.dev/dl/) | >= 1.27 | Build and test the provider |
 | [Terraform](https://developer.hashicorp.com/terraform/install) | >= 1.11 | Run the provider locally |
-| [`flowctl`](https://docs.estuary.dev/concepts/flowctl/) | Latest | Backend the provider calls to act on Estuary |
+| [`flowctl`](https://docs.estuary.dev/concepts/flowctl/) | Latest | Runs the default `flowctl` backend, which `backend = "graphql"` replaces |
 
 ### Local Setup
 
@@ -149,7 +153,7 @@ provider_installation {
 With overrides on, skip `terraform init` and run `terraform plan` or `terraform apply` from any configuration. Rebuild after every code change.
 
 > [!TIP]
-> Set `TF_LOG=DEBUG` to see the provider's logs, including the `flowctl` commands it runs.
+> Set `TF_LOG=DEBUG` to see the provider's logs, including the selected backend and the `flowctl` commands or GraphQL operations it runs.
 
 ### Project Structure
 
@@ -160,7 +164,14 @@ internal/
 │   ├── materialization/  # Destination connectors
 │   ├── common/           # Shared blocks (auth, endpoint, SSL mode)
 │   └── spectest/         # Shared test suites every spec runs
+├── commons/              # Packages shared by the backends
+│   ├── catalog/          # Catalog spec operations, such as merging bindings
+│   ├── errors/           # Publication conflicts
+│   ├── httpclient/       # JSON HTTP client owning every retry
+│   └── masking/          # Masks secrets in logs and errors
+├── estuarytest/          # In-memory Estuary the backend tests run against
 ├── flowctl/              # flowctl client: catalog reads, discovery and publication
+├── graphql/              # GraphQL API client: same operations as flowctl
 ├── provider/             # Provider configuration and resource registry
 └── resources/
     ├── builder/          # Generic resource and data source built from a spec
@@ -194,6 +205,7 @@ type Config struct {
 | `yaml` | Key in the connector config; `omitempty` makes the attribute optional |
 | `description` | Attribute description in the schema and the Registry docs (required) |
 | `secret:"true"` | Write-only attribute, never stored in state. String fields whose key contains `password`, `secret`, `token`, `private`, `credential`, `api_key` or `client_key` are secret without the tag |
+| `write-only:"true"` | Write-only attribute whose value isn't secret, such as a token's expiry, which the connector rewrites. Add `secret:"false"` when its key names a secret, so the GraphQL backend lets Estuary leave the value unencrypted |
 | `credentials:"forbidden"` | The plan rejects connection strings with embedded credentials |
 | `credentials:"password"` | The plan rejects connection strings with an embedded password, but allows the user |
 | `enum:"a,b"` | Restricts the attribute to the comma-separated values |
@@ -257,6 +269,10 @@ func TestStripeImportPlansNoChanges(test *testing.T) {
 ```
 
 Keep connector tests out of `builder`, whose own tests cover the builder itself.
+
+The tests in `internal/graphql` run both backends over the in-memory Estuary of `estuarytest`. `TestBackendsAgree` compares their results, and the `TestMigration` ones apply resources with one backend and plan them with the other, using real Terraform. Without `terraform` on `PATH` they are skipped.
+
+`internal/graphql/testdata/schema.graphql` is the contract with Estuary's API: an unmodified copy of `crates/control-plane-api/control-plane-api.graphql` in [estuary/flow](https://github.com/estuary/flow). The tests check every operation, the type decoding its reply and the statuses the backend handles against it, and fail on deprecated fields. To update it, replace the file with the current one and run `go test ./internal/graphql`. Never edit it to make a test pass.
 
 Run the checks before pushing:
 

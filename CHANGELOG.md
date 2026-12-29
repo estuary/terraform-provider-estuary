@@ -8,9 +8,17 @@ BREAKING CHANGES:
 
 * resource/estuary_source_postgres, estuary_source_mysql, estuary_source_mongodb, estuary_source_amazon_documentdb, estuary_source_mysql_batch, estuary_source_redshift_batch, estuary_materialization_postgres, estuary_materialization_mysql (and their Aurora and RDS variants): The plan rejects an SSH tunnel with an `ssh_endpoint` unless it sets exactly one of `known_hosts` or `skip_host_key_verification = true`, and a set `known_hosts` has host key entries, with every other line a comment or blank, as the connectors require since December 17, 2026. An empty or blank `known_hosts`, which the connectors read as unset, is rejected even beside `skip_host_key_verification = true`, so a configuration that set one, such as from a variable that defaults to `""`, leaves the attribute out instead. A task that ran before then may skip verification through a setting Estuary keeps in the task's sops metadata, which an import doesn't show, so a configuration that sets neither attribute needs `known_hosts` to verify the SSH server, or `skip_host_key_verification = true` to keep skipping it. Terraform validates the configuration in every command that reads it, `destroy` included, so a tunnel that breaks the rule blocks them until it's fixed.
 
+FEATURES:
+
+* **New Backend:** `backend = "graphql"`, or `ESTUARY_BACKEND=graphql`, makes the provider call Estuary's GraphQL API instead of running `flowctl`, which then doesn't need to be installed. `flowctl` stays the default. Both backends use the same configuration, token and state, so switching alone plans no changes.
+
 ENHANCEMENTS:
 
 * `resource/estuary_source_postgres`, `resource/estuary_source_aurora_postgres`, `resource/estuary_source_rds_postgres`: Add `credentials.aws_rds_endpoint`, the RDS or Aurora endpoint the connector generates its AWS IAM tokens for when `address` points at a PrivateLink endpoint or a load balancer.
+
+BUG FIXES:
+
+* `provider`: Errors and logs mask a secret holding quotes, backslashes or line breaks, such as a service account key, when the message quotes it as JSON inside other JSON, and the private key of a service account key when the message quotes only that.
 
 ## 0.1.3 (December 21, 2026)
 

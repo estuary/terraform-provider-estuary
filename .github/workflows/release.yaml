@@ -26,7 +26,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: 'go.mod'
           cache: false
@@ -35,7 +35,7 @@ jobs:
         run: go run ./tools/releasenotes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
 
       - name: Import GPG key
-        uses: crazy-max/ghaction-import-gpg@v7.0.0
+        uses: crazy-max/ghaction-import-gpg@v7.1.0
         id: import_gpg
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}

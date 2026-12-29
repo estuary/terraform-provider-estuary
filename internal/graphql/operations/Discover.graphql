@@ -1,0 +1,9 @@
+query Discover($id: Id!) {
+  discover(id: $id) {
+    status
+    errors {
+      catalogName
+      detail
+    }
+  }
+}

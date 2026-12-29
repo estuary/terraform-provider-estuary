@@ -1,0 +1,3 @@
+mutation DeleteDraft($draftId: Id!) {
+  deleteDraft(id: $draftId)
+}

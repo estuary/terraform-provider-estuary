@@ -1,0 +1,11 @@
+query Publication($id: Id!) {
+  publication(id: $id) {
+    status {
+      type
+    }
+    errors {
+      catalogName
+      detail
+    }
+  }
+}

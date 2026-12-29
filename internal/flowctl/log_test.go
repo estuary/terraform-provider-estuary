@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/estuary/terraform-provider-estuary/internal/catalog"
+	"github.com/estuary/terraform-provider-estuary/internal/commons/masking"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/hashicorp/terraform-plugin-log/tflogtest"
 	"gopkg.in/yaml.v3"
@@ -162,7 +163,7 @@ func TestMaskedContextMasksEncodedSecretsInLogs(test *testing.T) {
 }
 
 func TestMaskedSpecHidesUnparsableSpecs(test *testing.T) {
-	if masked := maskedSpec([]byte("password: [unclosed"), nil); masked != "<unparsable spec>" {
-		test.Errorf("maskedSpec = %q, want the spec hidden", masked)
+	if masked := masking.Spec([]byte("password: [unclosed"), nil); masked != "<unparsable spec>" {
+		test.Errorf("masking.Spec = %q, want the spec hidden", masked)
 	}
 }

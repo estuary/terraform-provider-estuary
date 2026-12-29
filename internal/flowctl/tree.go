@@ -153,17 +153,43 @@ func (tree *catalogTree) collections(name string) map[string]any {
 	return nil
 }
 
-// undefinedCollections returns the collections of names no file holds, in order.
-func (tree *catalogTree) undefinedCollections(names []string) []string {
-	var undefined []string
+// Defined reports whether a file holds the collection name.
+func (tree *catalogTree) Defined(name string) bool {
+	return tree.collections(name) != nil
+}
 
-	for _, name := range names {
-		if _, _, found := tree.entry(collectionsKey, name); !found {
-			undefined = append(undefined, name)
-		}
+// Names returns the name of every collection of the tree.
+func (tree *catalogTree) Names() []string {
+	var names []string
+
+	for _, file := range tree.paths {
+		collections, _ := tree.files[file][collectionsKey].(map[string]any)
+
+		names = slices.AppendSeq(names, maps.Keys(collections))
 	}
 
-	return undefined
+	return names
+}
+
+// Copy defines target as previous in the file holding it, without its publication ID.
+func (tree *catalogTree) Copy(previous string, target string) {
+	var collections map[string]any = tree.collections(previous)
+	var collection any = collections[previous]
+
+	if object, isObject := collection.(map[string]any); isObject {
+		object = maps.Clone(object)
+
+		delete(object, catalog.ExpectPubIDKey)
+
+		collection = object
+	}
+
+	collections[target] = collection
+}
+
+// Remove removes the collection name from the file holding it.
+func (tree *catalogTree) Remove(name string) {
+	delete(tree.collections(name), name)
 }
 
 // names returns the sorted names of every capture, collection and materialization of the tree.

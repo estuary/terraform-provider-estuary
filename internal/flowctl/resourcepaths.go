@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/estuary/terraform-provider-estuary/internal/catalog"
+	commoncatalog "github.com/estuary/terraform-provider-estuary/internal/commons/catalog"
 	"github.com/estuary/terraform-provider-estuary/internal/utils"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
@@ -32,31 +33,13 @@ func draftEnvironment(directory string) ([]string, error) {
 // validatedPaths returns the resource path of each binding of the validated materialization name, in order, failing
 // when the validated spec doesn't hold count bindings each with a path.
 func validatedPaths(tree *catalogTree, name string, count int) ([][]string, error) {
-	var paths [][]string
-
 	spec, _, found := tree.entry(materializationsKey, name)
 
 	if !found {
 		return nil, fmt.Errorf("the validated draft has no materialization %s", name)
 	}
 
-	var bindings []any = catalog.Bindings(spec)
-
-	if len(bindings) != count {
-		return nil, fmt.Errorf("the validated draft of %s has %d bindings, not the %d validated", name, len(bindings), count)
-	}
-
-	for index, binding := range bindings {
-		var path []string = catalog.BindingResourcePath(binding)
-
-		if len(path) == 0 {
-			return nil, fmt.Errorf("binding %d of the validated draft of %s has no resource path", index, name)
-		}
-
-		paths = append(paths, path)
-	}
-
-	return paths, nil
+	return commoncatalog.ValidatedPaths(spec, name, count)
 }
 
 // ResourcePaths validates the materialization in a private draft, see draftEnvironment, publishing nothing, and

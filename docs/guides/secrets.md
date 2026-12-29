@@ -21,4 +21,4 @@ env:
   TF_VAR_mongodb_password: ${{ secrets.MONGODB_PASSWORD }}
 ```
 
-> **Warning:** Run Terraform where no other user or job can read your files, such as your workstation or an ephemeral CI runner. While a command runs, the provider writes the spec, secrets included, to a private `estuary-tf-*` directory under `TMPDIR` for `flowctl`, and removes it afterwards. A provider killed mid-command leaves it behind, so on shared machines point `TMPDIR` to a directory removed after each run.
+> **Warning:** Run Terraform where no other user or job can read your files, such as your workstation or an ephemeral CI runner. While a command runs, the `flowctl` backend writes the spec, secrets included, to a private `estuary-tf-*` directory under `TMPDIR` for `flowctl`, and removes it afterwards. A provider killed mid-command leaves it behind, so on shared machines point `TMPDIR` to a directory removed after each run. The `graphql` backend writes no files.

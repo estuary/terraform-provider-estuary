@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-const sopsKey string = "sops"
-
 const encryptedSuffix string = "_sops"
 
 const encryptedPrefix string = "ENC["
@@ -27,7 +25,7 @@ func withoutSecrets(value any) any {
 		var stripped map[string]any = make(map[string]any, len(typed))
 
 		for key, nested := range typed {
-			if key == sopsKey || encryptedField(key, nested) {
+			if key == SopsKey || encryptedField(key, nested) {
 				continue
 			}
 
@@ -78,7 +76,7 @@ func encryptedEntries(value any, path string, entries *[]string) {
 	switch typed := value.(type) {
 	case map[string]any:
 		for key, nested := range typed {
-			if key == sopsKey {
+			if key == SopsKey {
 				continue
 			}
 

@@ -15,14 +15,30 @@ New to the provider? Start with the [Getting Started](https://registry.terraform
 | Requirement | Version |
 |---|---|
 | Terraform | >= 1.11 |
-| [`flowctl`](https://docs.estuary.dev/concepts/flowctl/) | Latest, on `PATH` or set through `flowctl_path` |
+| [`flowctl`](https://docs.estuary.dev/concepts/flowctl/) | Latest, only for the `flowctl` [backend](#backends) |
 | Estuary account | [Sign up for free](https://dashboard.estuary.dev) |
-
-The provider runs `flowctl` to reach Estuary, so it must be installed where Terraform runs.
 
 ## Example Usage
 
 {{ tffile "examples/provider/provider.tf" }}
+
+## Backends
+
+The provider reaches Estuary through one of two backends, chosen by `backend`:
+
+| `backend` | How it works | Requires |
+|---|---|---|
+| `flowctl` (default) | Runs the `flowctl` CLI | [`flowctl`](https://docs.estuary.dev/concepts/flowctl/) installed where Terraform runs, on `PATH` or set through `flowctl_path` |
+| `graphql` | Calls Estuary's GraphQL API | HTTPS access to `api.estuary.dev` and `config-encryption.estuary.dev` |
+
+Both use the same configuration, token and state, so changing `backend` alone plans no changes.
+
+```hcl
+provider "estuary" {
+  tenant  = "acmeCo/"
+  backend = "graphql"
+}
+```
 
 ## Authentication
 

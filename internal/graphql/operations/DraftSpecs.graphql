@@ -1,0 +1,18 @@
+query DraftSpecs($draftId: Id!, $after: String, $first: Int!) {
+  draft(id: $draftId) {
+    specs(after: $after, first: $first) {
+      edges {
+        node {
+          catalogName
+          catalogType
+          model
+          expectPubId
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}

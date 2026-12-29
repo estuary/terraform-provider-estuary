@@ -1,0 +1,19 @@
+query LiveSpecs($names: [Name!]!, $after: String, $first: Int!, $withModel: Boolean!) {
+  liveSpecs(by: { names: $names }, after: $after, first: $first) {
+    edges {
+      node {
+        catalogName
+        liveSpec {
+          catalogType
+          lastPubId
+          dataPlaneName
+          model @include(if: $withModel)
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}

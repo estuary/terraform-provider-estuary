@@ -1,0 +1,5 @@
+mutation CreatePublication($draftId: Id!, $dryRun: Boolean!, $dataPlane: String) {
+  createPublication(draftId: $draftId, dryRun: $dryRun, defaultDataPlane: $dataPlane) {
+    id
+  }
+}

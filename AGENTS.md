@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This is a Terraform provider for Estuary captures and materializations. It does its work by running the flowctl CLI, not by calling an API. Each connector resource is built from its spec in `internal/catalog`.
+This is a Terraform provider for Estuary captures and materializations. It reaches Estuary through a `catalog.Backend`: `internal/flowctl` runs the flowctl CLI, the default, and `internal/graphql` calls the GraphQL API. Each connector resource is built from its spec in `internal/catalog`.
 
 Start with the Development Guide in `README.md`. It covers the layout, adding a connector, testing, docs and submitting changes. This file adds the parts the guide leaves out.
 

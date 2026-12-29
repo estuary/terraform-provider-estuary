@@ -191,7 +191,7 @@ func (client *Client) orderedConfig(ctx context.Context, name string, kind strin
 		return nil, err
 	}
 
-	liveSpecs, err := client.liveSpecs(ctx, []string{name}, true)
+	liveSpecs, err := client.liveSpecs(ctx, []string{name})
 
 	if err != nil {
 		return nil, err

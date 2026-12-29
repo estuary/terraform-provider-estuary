@@ -1,4 +1,4 @@
-query LiveSpecs($names: [Name!]!, $after: String, $first: Int!, $withModel: Boolean!) {
+query LiveSpecs($names: [Name!]!, $after: String, $first: Int!) {
   liveSpecs(by: { names: $names }, after: $after, first: $first) {
     edges {
       node {
@@ -7,7 +7,7 @@ query LiveSpecs($names: [Name!]!, $after: String, $first: Int!, $withModel: Bool
           catalogType
           lastPubId
           dataPlaneName
-          model @include(if: $withModel)
+          model
         }
       }
     }

@@ -18,6 +18,9 @@ import (
 // encryptionPath is the path of the config encryption service.
 const encryptionPath string = "/v1/encrypt-config"
 
+// outageMessage is the error of a request Estuary's database is too busy to answer, sent with status 200.
+const outageMessage string = "pool timed out while waiting for an open connection"
+
 // Statuses of the finished jobs.
 const (
 	publicationSuccess string = "success"
@@ -164,7 +167,13 @@ func (estuary *Estuary) answer(request graphqlRequest) any {
 	case "Publication":
 		status, errors := estuary.finishPublication(jobID)
 
-		return map[string]any{"publication": map[string]any{"status": map[string]any{"type": status}, "errors": errors}}
+		var lockFailures []any = []any{}
+
+		for _, name := range estuary.LockFailures {
+			lockFailures = append(lockFailures, map[string]any{"catalogName": name})
+		}
+
+		return map[string]any{"publication": map[string]any{"status": map[string]any{"type": status, "lockFailures": lockFailures}, "errors": errors}}
 	case "DeleteDraft":
 		delete(estuary.drafts, draftID)
 
@@ -234,7 +243,23 @@ func (estuary *Estuary) serveGraphql(writer http.ResponseWriter, received *http.
 	estuary.Variables[request.OperationName] = request.Variables
 
 	if message := estuary.OperationErrors[request.OperationName]; message != "" {
-		_ = json.NewEncoder(writer).Encode(map[string]any{"data": nil, "errors": []any{map[string]any{"message": message, "extensions": map[string]any{"code": "FORBIDDEN"}}}})
+		_ = json.NewEncoder(writer).Encode(map[string]any{"data": nil, "errors": []any{map[string]any{"message": message, "path": []any{request.OperationName}, "extensions": map[string]any{"code": "FORBIDDEN"}}}})
+
+		return
+	}
+
+	if reply, found := estuary.OperationReplies[request.OperationName]; found {
+		writer.WriteHeader(reply.Status)
+
+		_, _ = io.WriteString(writer, reply.Body)
+
+		return
+	}
+
+	if estuary.OperationOutages[request.OperationName] > 0 {
+		estuary.OperationOutages[request.OperationName]--
+
+		_ = json.NewEncoder(writer).Encode(map[string]any{"data": nil, "errors": []any{map[string]any{"message": outageMessage, "path": []any{request.OperationName}}}})
 
 		return
 	}

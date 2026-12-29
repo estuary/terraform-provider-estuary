@@ -59,7 +59,7 @@ func (stringNode) attribute(field field) schema.Attribute {
 
 	// A declared secret must hold a value, so an empty variable never publishes an entry without its credential.
 	// Leaving the attribute out stays valid, publishing the entry without it.
-	if field.secret {
+	if field.writeOnly {
 		validators = append(validators, stringvalidator.LengthAtLeast(1))
 	}
 
@@ -68,7 +68,7 @@ func (stringNode) attribute(field field) schema.Attribute {
 		Required:    !field.optional,
 		Optional:    field.optional,
 		Sensitive:   field.secret,
-		WriteOnly:   field.secret,
+		WriteOnly:   field.writeOnly,
 		Validators:  validators,
 	}
 }

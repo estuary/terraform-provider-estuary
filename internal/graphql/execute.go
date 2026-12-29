@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/estuary/terraform-provider-estuary/internal/commons/httpclient"
@@ -29,6 +30,7 @@ type operationRequest struct {
 
 type operationError struct {
 	Message    string `json:"message"`
+	Path       []any  `json:"path"`
 	Extensions struct {
 		Code string `json:"code"`
 	} `json:"extensions"`
@@ -37,6 +39,12 @@ type operationError struct {
 type operationResponse[Data any] struct {
 	Data   *Data            `json:"data"`
 	Errors []operationError `json:"errors"`
+}
+
+// operationFailure is the failure of an operation the API answered with errors.
+type operationFailure struct {
+	error
+	transient bool
 }
 
 type pageInfo struct {
@@ -88,7 +96,8 @@ func execute[Data any](ctx context.Context, client *Client, operation operation,
 			OperationName: operation.name,
 			Variables:     variables,
 		},
-		Idempotent: operation.idempotent,
+		Idempotent:  operation.idempotent,
+		FailedReply: isOutage,
 	})
 
 	if err != nil {
@@ -96,15 +105,18 @@ func execute[Data any](ctx context.Context, client *Client, operation operation,
 	}
 
 	if err := json.Unmarshal(responseBody, &received); err != nil {
-		return data, fmt.Errorf("%s: decoding the response: %w", operation.name, err)
+		return data, fmt.Errorf("%s: %w: decoding it: %w", operation.name, httpclient.ErrUnusableReply, err)
 	}
 
 	if len(received.Errors) > 0 {
-		return data, fmt.Errorf("%s: %s", operation.name, client.masked(ctx, joinErrors(received.Errors)))
+		return data, operationFailure{
+			error:     fmt.Errorf("%s: %s", operation.name, client.masked(ctx, joinErrors(received.Errors))),
+			transient: areTransient(received.Errors),
+		}
 	}
 
 	if received.Data == nil {
-		return data, fmt.Errorf("%s: the response has no data", operation.name)
+		return data, fmt.Errorf("%s: %w: it has no data", operation.name, httpclient.ErrUnusableReply)
 	}
 
 	return *received.Data, nil
@@ -127,6 +139,39 @@ func paginate(readPage func(cursor *string) (pageInfo, error)) error {
 
 		cursor = page.EndCursor
 	}
+}
+
+// areTransient reports whether operationErrors all come from running the operation, which gives them a path, and lack
+// the code of a denial, as when Estuary's database is too busy.
+func areTransient(operationErrors []operationError) bool {
+	return !slices.ContainsFunc(operationErrors, func(operationError operationError) bool {
+		return operationError.Extensions.Code != "" || len(operationError.Path) == 0
+	})
+}
+
+// isOutage reports whether a response body only has transient errors.
+func isOutage(responseBody []byte) bool {
+	var received operationResponse[json.RawMessage]
+
+	return json.Unmarshal(responseBody, &received) == nil && len(received.Errors) > 0 && areTransient(received.Errors)
+}
+
+// isPermanent reports whether the operation that failed with err would fail the same way if executed again.
+func isPermanent(err error) bool {
+	var failure operationFailure
+
+	if errors.As(err, &failure) {
+		return !failure.transient
+	}
+
+	return httpclient.IsPermanent(err)
+}
+
+// mayHaveRun reports whether the operation that failed with err may have taken effect, as the API didn't say it failed.
+func mayHaveRun(err error) bool {
+	var failure operationFailure
+
+	return !errors.As(err, &failure) && httpclient.MayHaveRun(err)
 }
 
 func joinErrors(operationErrors []operationError) string {

@@ -2,6 +2,9 @@ query Publication($id: Id!) {
   publication(id: $id) {
     status {
       type
+      lockFailures {
+        catalogName
+      }
     }
     errors {
       catalogName

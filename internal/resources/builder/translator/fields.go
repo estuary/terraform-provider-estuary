@@ -16,6 +16,7 @@ type field struct {
 	description string
 	optional    bool
 	secret      bool
+	writeOnly   bool
 	credentials catalog.Credentials
 	// validateInput marks a field the spec struct's catalog.Validator reads.
 	validateInput bool
@@ -98,6 +99,7 @@ func fields(structType reflect.Type) ([]field, error) {
 			description:   catalog.FieldDescription(structField),
 			optional:      catalog.FieldOmitEmpty(structField) || structField.Type.Kind() == reflect.Pointer,
 			secret:        catalog.SecretField(structField),
+			writeOnly:     catalog.WriteOnlyField(structField),
 			credentials:   catalog.FieldCredentials(structField),
 			validateInput: catalog.ValidateInputField(structField),
 			enum:          enum,

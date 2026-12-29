@@ -40,6 +40,13 @@ func (secrets secrets) writeOnly(path *tftypes.AttributePath) bool {
 	return err == nil && attribute.IsWriteOnly()
 }
 
+// secret reports whether path is a write-only attribute holding a secret, unlike one such as a token's expiry.
+func (secrets secrets) secret(path *tftypes.AttributePath) bool {
+	attribute, err := secrets.schema.AttributeAtTerraformPath(context.Background(), path)
+
+	return err == nil && attribute.IsWriteOnly() && attribute.IsSensitive()
+}
+
 // attribute reports whether path is a write-only secret or its hash, which plans and live specs never hold.
 func (secrets secrets) attribute(path *tftypes.AttributePath) bool {
 	_, isHash := secrets.secretPath(path)
@@ -241,7 +248,7 @@ func (secrets secrets) values(value tftypes.Value) []string {
 	_ = tftypes.Walk(value, func(path *tftypes.AttributePath, current tftypes.Value) (bool, error) {
 		var text string
 
-		if secrets.writeOnly(path) && current.IsKnown() && !current.IsNull() && current.As(&text) == nil && text != "" {
+		if secrets.secret(path) && current.IsKnown() && !current.IsNull() && current.As(&text) == nil && text != "" {
 			values = append(values, text)
 		}
 

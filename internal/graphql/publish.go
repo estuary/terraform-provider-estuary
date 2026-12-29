@@ -13,16 +13,25 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
+// lockFailureDetail explains a lockFailure.
+const lockFailureDetail string = "another publication changed it while this one was running, so apply again"
+
 var publicationJob jobKind = jobKind{name: "publication", queued: "queued", success: "success"}
 
 type createPublicationData struct {
 	CreatePublication createdJob `json:"createPublication"`
 }
 
+// lockFailure is a spec another publication changed before this one could commit.
+type lockFailure struct {
+	CatalogName string `json:"catalogName"`
+}
+
 type publicationData struct {
 	Publication *struct {
 		Status struct {
-			Type string `json:"type"`
+			Type         string        `json:"type"`
+			LockFailures []lockFailure `json:"lockFailures"`
 		} `json:"status"`
 		Errors []draftError `json:"errors"`
 	} `json:"publication"`
@@ -36,6 +45,10 @@ func (client *Client) runPublication(ctx context.Context, draftID string, dataPl
 		"dataPlane":     optional(dataPlane),
 	})
 
+	if err != nil && mayHaveRun(err) {
+		return fmt.Errorf("creating the publication, which may still finish: %w", err)
+	}
+
 	if err != nil {
 		return err
 	}
@@ -47,7 +60,13 @@ func (client *Client) runPublication(ctx context.Context, draftID string, dataPl
 			return nil, err
 		}
 
-		return &jobState{status: current.Publication.Status.Type, errors: current.Publication.Errors}, nil
+		var state *jobState = &jobState{status: current.Publication.Status.Type, errors: current.Publication.Errors}
+
+		for _, failure := range current.Publication.Status.LockFailures {
+			state.errors = append(state.errors, draftError{CatalogName: failure.CatalogName, Detail: lockFailureDetail})
+		}
+
+		return state, nil
 	})
 }
 
@@ -77,7 +96,7 @@ func (client *Client) publish(ctx context.Context, specs []draftSpec, dataPlane 
 		names = append(names, spec.CatalogName)
 	}
 
-	liveSpecs, err := client.liveSpecs(ctx, names, true)
+	liveSpecs, err := client.liveSpecs(ctx, names)
 
 	if err != nil {
 		return err
@@ -124,7 +143,7 @@ func resetSpec(name string, currentModel json.RawMessage) (draftSpec, error) {
 
 // addResets marks each collection of resets to dataflow reset, adding the live spec of the undiscovered ones.
 func (client *Client) addResets(ctx context.Context, collections draftCollections, resets []string) error {
-	liveSpecs, err := client.liveSpecs(ctx, commoncatalog.UndefinedCollections(resets, collections.Defined), true)
+	liveSpecs, err := client.liveSpecs(ctx, commoncatalog.UndefinedCollections(resets, collections.Defined))
 
 	if err != nil {
 		return err
@@ -210,7 +229,7 @@ func (client *Client) DeleteCatalogEntry(ctx context.Context, name string) error
 
 	defer cancel()
 
-	liveSpecs, err := client.liveSpecs(ctx, []string{name}, false)
+	liveSpecs, err := client.liveSpecs(ctx, []string{name})
 
 	if err != nil {
 		return err

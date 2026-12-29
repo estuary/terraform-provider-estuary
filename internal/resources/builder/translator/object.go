@@ -55,7 +55,7 @@ func NewObject(structType reflect.Type) (*Object, error) {
 	}
 
 	for _, child := range object.children {
-		if child.field.secret && slices.Contains(attributes, child.field.attribute+HashSuffix) {
+		if child.field.writeOnly && slices.Contains(attributes, child.field.attribute+HashSuffix) {
 			return nil, fmt.Errorf("%s: attribute %s is the hash of the write-only %s", structType, child.field.attribute+HashSuffix, child.field.attribute)
 		}
 	}

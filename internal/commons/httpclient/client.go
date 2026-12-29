@@ -24,11 +24,13 @@ type Client struct {
 	policy     Policy
 }
 
-// Request is one JSON POST, retried after an ambiguous failure only when Idempotent is true.
+// Request is one JSON POST, retried after an ambiguous failure only when Idempotent is true. FailedReply, optional,
+// reports whether the body of a 2xx response holds such a failure.
 type Request struct {
-	Path       string
-	Body       any
-	Idempotent bool
+	Path        string
+	Body        any
+	Idempotent  bool
+	FailedReply func(body []byte) bool
 }
 
 // response is an HTTP response whose body was already read.
@@ -45,7 +47,12 @@ type StatusError struct {
 	Body   []byte
 }
 
-var errResponseTooLarge error = errors.New("the response is larger than the client accepts")
+// ErrUnusableReply marks a reply that would come back the same if the request were sent again.
+var ErrUnusableReply error = errors.New("the reply can't be used")
+
+var errResponseTooLarge error = fmt.Errorf("%w: the response is larger than the client accepts", ErrUnusableReply)
+
+var errFailedReply error = errors.New("the service answered that it failed")
 
 func secureURL(target *url.URL) bool {
 	var host string = target.Hostname()
@@ -130,7 +137,12 @@ func (client *Client) attempt(ctx context.Context, target *url.URL, requestBody 
 	}, nil
 }
 
-// Post sends request and returns the body of its 2xx response, retrying what is safe to retry.
+func (request Request) retriesReply(body []byte) bool {
+	return request.Idempotent && request.FailedReply != nil && request.FailedReply(body)
+}
+
+// Post sends request and returns the body of its 2xx response, retrying what is safe to retry. A FailedReply that
+// outlasts the retries is returned as any other body.
 func (client *Client) Post(ctx context.Context, request Request) ([]byte, error) {
 	var backoffDelay time.Duration
 
@@ -143,13 +155,9 @@ func (client *Client) Post(ctx context.Context, request Request) ([]byte, error)
 		return nil, fmt.Errorf("encoding the request to %s: %w", request.Path, err)
 	}
 
-	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
-		var cancel context.CancelFunc
+	ctx, cancel := context.WithTimeout(ctx, client.policy.RequestTimeout)
 
-		ctx, cancel = context.WithTimeout(ctx, client.policy.RequestTimeout)
-
-		defer cancel()
-	}
+	defer cancel()
 
 	for {
 		received, err := client.attempt(ctx, target, requestBody)
@@ -167,13 +175,20 @@ func (client *Client) Post(ctx context.Context, request Request) ([]byte, error)
 			backoffDelay = client.policy.backoff(failedRequests)
 
 		case received.status >= http.StatusOK && received.status < http.StatusMultipleChoices:
-			return received.body, nil
+			failedRequests++
+
+			if !request.retriesReply(received.body) || failedRequests >= client.policy.MaxFailures {
+				return received.body, nil
+			}
+
+			backoffDelay = client.policy.backoff(failedRequests)
+			err = errFailedReply
 
 		case received.status == http.StatusTemporaryRedirect:
 			redirected, redirectErr := redirectTarget(target, received.header)
 
 			if redirectErr != nil {
-				return nil, fmt.Errorf("POST %s: %w", request.Path, redirectErr)
+				return nil, fmt.Errorf("%w: %w", statusError(request.Path, received), redirectErr)
 			}
 
 			target = redirected

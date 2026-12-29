@@ -30,6 +30,8 @@ type taggedSpec struct {
 	Append      string            `yaml:"append" x-delta-updates:"true"`
 	Rule        bool              `yaml:"rule,omitempty" validate:"input"`
 	Unread      string            `yaml:"unread" validate:"output"`
+	Expiry      string            `yaml:"token_expires_at" secret:"false" write-only:"true"`
+	Expiries    []string          `yaml:"expiries" write-only:"true"`
 	Inlined     struct{}          `yaml:",inline"`
 }
 
@@ -100,6 +102,7 @@ func TestSecretField(test *testing.T) {
 		"Disabled":    false,
 		"Keys":        false,
 		"TokenURL":    false,
+		"Expiry":      false,
 	}
 
 	for name, want := range expectations {
@@ -107,6 +110,25 @@ func TestSecretField(test *testing.T) {
 
 		if got := catalog.SecretField(field); got != want {
 			test.Errorf("%s: SecretField = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestWriteOnlyField(test *testing.T) {
+	expectations := map[string]bool{
+		"Password": true,
+		"ServerCA": true,
+		"Expiry":   true,
+		"Expiries": false,
+		"TokenURL": false,
+		"SSLMode":  false,
+	}
+
+	for name, want := range expectations {
+		field, _ := reflect.TypeOf(taggedSpec{}).FieldByName(name)
+
+		if got := catalog.WriteOnlyField(field); got != want {
+			test.Errorf("%s: WriteOnlyField = %v, want %v", name, got, want)
 		}
 	}
 }
@@ -149,6 +171,8 @@ func TestValidateTags(test *testing.T) {
 		"Append":     false,
 		"Rule":       true,
 		"Unread":     false,
+		"Expiry":     true,
+		"Expiries":   false,
 	}
 
 	for name, valid := range expectations {

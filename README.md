@@ -205,6 +205,7 @@ type Config struct {
 | `yaml` | Key in the connector config; `omitempty` makes the attribute optional |
 | `description` | Attribute description in the schema and the Registry docs (required) |
 | `secret:"true"` | Write-only attribute, never stored in state. String fields whose key contains `password`, `secret`, `token`, `private`, `credential`, `api_key` or `client_key` are secret without the tag |
+| `write-only:"true"` | Write-only attribute whose value isn't secret, such as a token's expiry, which the connector rewrites. Add `secret:"false"` when its key names a secret, so the GraphQL backend lets Estuary leave the value unencrypted |
 | `credentials:"forbidden"` | The plan rejects connection strings with embedded credentials |
 | `credentials:"password"` | The plan rejects connection strings with an embedded password, but allows the user |
 | `enum:"a,b"` | Restricts the attribute to the comma-separated values |

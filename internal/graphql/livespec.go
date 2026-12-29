@@ -16,7 +16,7 @@ const (
 	materializationType string = "materialization"
 )
 
-// liveSpec is a published catalog entry, its Model empty unless queried.
+// liveSpec is a published catalog entry, its Model null while Estuary deletes it.
 type liveSpec struct {
 	CatalogType   string          `json:"catalogType"`
 	LastPubID     string          `json:"lastPubId"`
@@ -36,8 +36,8 @@ type liveSpecsData struct {
 	} `json:"liveSpecs"`
 }
 
-// liveSpecs returns the live specs of names by catalog name, without the ones that don't exist.
-func (client *Client) liveSpecs(ctx context.Context, names []string, withModel bool) (map[string]liveSpec, error) {
+// liveSpecs returns the live specs of names by catalog name, without the ones missing or being deleted.
+func (client *Client) liveSpecs(ctx context.Context, names []string) (map[string]liveSpec, error) {
 	var liveSpecs map[string]liveSpec = map[string]liveSpec{}
 
 	if len(names) == 0 {
@@ -46,10 +46,9 @@ func (client *Client) liveSpecs(ctx context.Context, names []string, withModel b
 
 	err := paginate(func(cursor *string) (pageInfo, error) {
 		page, err := execute[liveSpecsData](ctx, client, liveSpecsOperation, map[string]any{
-			"names":     names,
-			"after":     cursor,
-			"first":     client.options.SpecsPerPage,
-			"withModel": withModel,
+			"names": names,
+			"after": cursor,
+			"first": client.options.SpecsPerPage,
 		})
 
 		if err != nil {
@@ -57,7 +56,7 @@ func (client *Client) liveSpecs(ctx context.Context, names []string, withModel b
 		}
 
 		for _, edge := range page.LiveSpecs.Edges {
-			if live := edge.Node.LiveSpec; live != nil && (!withModel || !isNull(live.Model)) {
+			if live := edge.Node.LiveSpec; live != nil && !isNull(live.Model) {
 				liveSpecs[edge.Node.CatalogName] = *live
 			}
 		}
@@ -74,7 +73,7 @@ func (client *Client) liveSpecs(ctx context.Context, names []string, withModel b
 
 // missingCollections returns the collections of names Estuary doesn't have, in order.
 func (client *Client) missingCollections(ctx context.Context, names []string) ([]string, error) {
-	liveSpecs, err := client.liveSpecs(ctx, names, false)
+	liveSpecs, err := client.liveSpecs(ctx, names)
 
 	if err != nil {
 		return nil, err
@@ -93,7 +92,7 @@ func (client *Client) ReadSpec(ctx context.Context, name string) (map[string]any
 
 	defer cancel()
 
-	liveSpecs, err := client.liveSpecs(ctx, []string{name}, true)
+	liveSpecs, err := client.liveSpecs(ctx, []string{name})
 
 	if err != nil {
 		return nil, err
@@ -134,7 +133,7 @@ func (client *Client) ReadDataPlane(ctx context.Context, name string) (string, e
 
 	defer cancel()
 
-	liveSpecs, err := client.liveSpecs(ctx, []string{name}, false)
+	liveSpecs, err := client.liveSpecs(ctx, []string{name})
 
 	return liveSpecs[name].DataPlaneName, err
 }

@@ -94,6 +94,12 @@ func SecretField(field reflect.StructField) bool {
 	return stringField(field) && IsSensitiveKey(FieldKey(field))
 }
 
+// WriteOnlyField reports whether Terraform never stores a string field, by its secret or its write-only:"true" tag. The
+// tag suits a value that isn't secret, such as a token's expiry, but that the connector rewrites.
+func WriteOnlyField(field reflect.StructField) bool {
+	return SecretField(field) || stringField(field) && field.Tag.Get("write-only") == "true"
+}
+
 // EnumValues returns the comma-separated values of a field's enum tag, reporting false without one.
 func EnumValues(field reflect.StructField) ([]string, bool) {
 	values, found := field.Tag.Lookup("enum")
@@ -123,12 +129,12 @@ func FieldCredentials(field reflect.StructField) Credentials {
 	return Credentials(field.Tag.Get("credentials"))
 }
 
-// ValidateTags rejects secret, enum, credentials, backfill, x-schema-name, x-collection-name and x-default-namespace tags
+// ValidateTags rejects secret, write-only, enum, credentials, backfill, x-schema-name, x-collection-name and x-default-namespace tags
 // on non-string fields, x-delta-updates tags on non-bool fields, and unknown credentials and validate tags.
 func ValidateTags(field reflect.StructField) error {
-	for _, tag := range []string{"secret", "enum", "credentials", "backfill", "x-schema-name", "x-collection-name", "x-default-namespace"} {
+	for _, tag := range []string{"secret", "write-only", "enum", "credentials", "backfill", "x-schema-name", "x-collection-name", "x-default-namespace"} {
 		if _, found := field.Tag.Lookup(tag); found && !stringField(field) {
-			return fmt.Errorf("field %s: secret, enum, credentials, backfill, x-schema-name, x-collection-name and x-default-namespace tags only apply to strings, not %s", field.Name, field.Type)
+			return fmt.Errorf("field %s: secret, write-only, enum, credentials, backfill, x-schema-name, x-collection-name and x-default-namespace tags only apply to strings, not %s", field.Name, field.Type)
 		}
 	}
 

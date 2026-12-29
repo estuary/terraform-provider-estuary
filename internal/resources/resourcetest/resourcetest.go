@@ -33,10 +33,11 @@ import (
 const Tenant string = "acmeCo/"
 
 // Backend is an in-memory catalog.Backend: it serves Live as the live spec of every entry and keeps the last spec
-// published in Published.
+// published in Published, with its secrets in Secrets.
 type Backend struct {
 	Live      map[string]any
 	Published map[string]any
+	Secrets   []string
 }
 
 // Entry is the resource of a connector under Tenant, whose specs are of type S.
@@ -66,14 +67,16 @@ func (backend *Backend) ResourcePaths(_ context.Context, _ string, _ string, spe
 	return paths, nil
 }
 
-func (backend *Backend) PublishCapture(_ context.Context, _ string, _ string, spec catalog.CaptureSpec, _ []string, _ *catalog.Discovery) error {
+func (backend *Backend) PublishCapture(ctx context.Context, _ string, _ string, spec catalog.CaptureSpec, _ []string, _ *catalog.Discovery) error {
 	backend.Published = spec.(catalog.RawCapture)
+	backend.Secrets = catalog.Secrets(ctx)
 
 	return nil
 }
 
-func (backend *Backend) PublishMaterialization(_ context.Context, _ string, _ string, spec catalog.MaterializationSpec) error {
+func (backend *Backend) PublishMaterialization(ctx context.Context, _ string, _ string, spec catalog.MaterializationSpec) error {
 	backend.Published = spec.(catalog.RawMaterialization)
+	backend.Secrets = catalog.Secrets(ctx)
 
 	return nil
 }

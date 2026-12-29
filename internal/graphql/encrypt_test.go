@@ -124,6 +124,7 @@ func TestPartlyEncryptedConfigsAreNeverPublished(test *testing.T) {
 		refused bool
 	}{
 		"every secret sealed":          {config: `{"user":"orders","password":"hunter2"}`, reply: `{"user":"orders","password_sops":"ENC[a]","sops":{}}`, secrets: []string{"hunter2"}},
+		"token expiry left readable":   {config: `{"access_token":"hunter2","access_token_expires_at":"2026-01-01T00:30:00Z"}`, reply: `{"access_token_sops":"ENC[a]","access_token_expires_at":"2026-01-01T00:30:00Z","sops":{}}`, secrets: []string{"hunter2"}},
 		"secret left":                  {config: `{"password":"hunter2","token":"hunter3"}`, reply: `{"password":"hunter2","token_sops":"ENC[a]","sops":{}}`, secrets: []string{"hunter2", "hunter3"}, refused: true},
 		"nested secret left":           {config: `{"headers":[{"value":"hunter2"}],"token":"hunter3"}`, reply: `{"headers":[{"value":"hunter2"}],"token_sops":"ENC[a]","sops":{}}`, secrets: []string{"hunter2", "hunter3"}, refused: true},
 		"user named like the password": {config: `{"user":"hunter2","password":"hunter2"}`, reply: `{"user":"hunter2","password_sops":"ENC[a]","sops":{}}`, secrets: []string{"hunter2"}},

@@ -7,7 +7,8 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/commons/httpclient"
 )
 
-// Options configures a Client. ConnectorTimeout bounds the operations that run a connector, CommandTimeout the others.
+// Options configures a Client. ConnectorTimeout bounds the operations that run a connector, CommandTimeout the
+// others, and OutageTimeout how long the status of a running job may stay unreadable.
 type Options struct {
 	APIURL           string
 	EncryptionURL    string
@@ -17,6 +18,7 @@ type Options struct {
 	ConnectorTimeout time.Duration
 	CleanupTimeout   time.Duration
 	PollInterval     time.Duration
+	OutageTimeout    time.Duration
 	SpecsPerPage     int
 	SpecsPerBatch    int
 	BytesPerBatch    int
@@ -28,7 +30,7 @@ func (options Options) validate() error {
 		return errors.New("the GraphQL backend requires an API token")
 	}
 
-	if min(options.CommandTimeout, options.ConnectorTimeout, options.CleanupTimeout, options.PollInterval) <= 0 ||
+	if min(options.CommandTimeout, options.ConnectorTimeout, options.CleanupTimeout, options.PollInterval, options.OutageTimeout) <= 0 ||
 		min(options.SpecsPerPage, options.SpecsPerBatch, options.BytesPerBatch, options.QuotedBodyLimit) <= 0 {
 		return errors.New("every limit of the GraphQL backend must be positive")
 	}
@@ -47,6 +49,7 @@ func DefaultOptions(apiToken string) Options {
 		ConnectorTimeout: 20 * time.Minute,
 		CleanupTimeout:   time.Minute,
 		PollInterval:     time.Second,
+		OutageTimeout:    5 * time.Minute,
 		SpecsPerPage:     50,
 		SpecsPerBatch:    100,
 		BytesPerBatch:    1 << 20,

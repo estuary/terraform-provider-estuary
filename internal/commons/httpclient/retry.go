@@ -11,20 +11,42 @@ import (
 )
 
 func retryableStatus(status int, idempotent bool) bool {
-	switch status {
-	case http.StatusTooManyRequests:
+	switch {
+	case status == http.StatusTooManyRequests:
 		return true
-	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+	case status == http.StatusRequestTimeout, status >= http.StatusInternalServerError:
 		return idempotent
+	default:
+		return false
 	}
-
-	return false
 }
 
 func neverSent(err error) bool {
 	var networkError *net.OpError
 
 	return errors.As(err, &networkError) && networkError.Op == "dial"
+}
+
+// IsPermanent reports whether the request that failed with err would fail the same way if sent again.
+func IsPermanent(err error) bool {
+	var statusError *StatusError
+
+	if errors.As(err, &statusError) {
+		return !retryableStatus(statusError.Status, true)
+	}
+
+	return errors.Is(err, ErrUnusableReply)
+}
+
+// MayHaveRun reports whether the service may have run the request that failed with err.
+func MayHaveRun(err error) bool {
+	var statusError *StatusError
+
+	if errors.As(err, &statusError) {
+		return retryableStatus(statusError.Status, true) && !retryableStatus(statusError.Status, false)
+	}
+
+	return !neverSent(err)
 }
 
 func retryAfter(header http.Header) (time.Duration, bool) {

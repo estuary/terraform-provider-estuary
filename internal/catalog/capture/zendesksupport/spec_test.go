@@ -9,42 +9,24 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/spectest"
 )
 
-// snapshotCredentials is Credentials as the connector schema declares it: access_token_expires_at isn't a schema
-// secret, while the spec keeps it write-only, see Credentials.
-type snapshotCredentials struct {
-	Credentials          `yaml:",inline"`
-	AccessTokenExpiresAt string `yaml:"access_token_expires_at,omitempty" secret:"false"`
-}
-
-// snapshotConfig is Config with its credentials as the connector schema declares them.
-type snapshotConfig struct {
-	Config      `yaml:",inline"`
-	Credentials snapshotCredentials `yaml:"credentials"`
-}
-
 func TestSpec(test *testing.T) {
 	spectest.RunCaptureSuite[Spec](test, spectest.Connector{Image: Image, Name: ConnectorName})
 }
 
 func TestSchemaConformance(test *testing.T) {
-	spectest.AssertConformsToSchema[snapshotConfig, native.SnapshotResource[Resource]](test)
+	spectest.AssertConformsToSchema[Config, native.SnapshotResource[Resource]](test)
 }
 
-// The only difference from the schema snapshot is the one snapshotCredentials declares: every other field of the
-// snapshot types is the spec's own.
-func TestAccessTokenExpiresAtIsTheOnlySecretTheSchemaDoesNotMark(test *testing.T) {
+// The connector rewrites access_token_expires_at, which its schema doesn't mark as secret.
+func TestAccessTokenExpiresAtIsWriteOnlyWithoutBeingSecret(test *testing.T) {
 	field, found := reflect.TypeFor[Credentials]().FieldByName("AccessTokenExpiresAt")
 
-	if !found || !catalog.SecretField(field) {
-		test.Errorf("access_token_expires_at is secret = %v, want it write-only, as the connector rewrites it", found && catalog.SecretField(field))
+	if !found {
+		test.Fatal("Credentials has no AccessTokenExpiresAt")
 	}
 
-	if fields := reflect.TypeFor[snapshotCredentials]().NumField(); fields != 2 {
-		test.Errorf("snapshotCredentials declares %d fields, want Credentials and access_token_expires_at only", fields)
-	}
-
-	if fields := reflect.TypeFor[snapshotConfig]().NumField(); fields != 2 {
-		test.Errorf("snapshotConfig declares %d fields, want Config and credentials only", fields)
+	if secret, writeOnly := catalog.SecretField(field), catalog.WriteOnlyField(field); secret || !writeOnly {
+		test.Errorf("access_token_expires_at: secret = %v, write-only = %v, want false and true", secret, writeOnly)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,13 @@ import (
 	"github.com/estuary/terraform-provider-estuary/internal/catalog/capture/mongodb"
 	"github.com/estuary/terraform-provider-estuary/internal/estuarytest"
 )
+
+// publishDekaf publishes a materialization without bindings to estuary.
+func publishDekaf(test *testing.T, estuary *estuarytest.Estuary) error {
+	test.Helper()
+
+	return startClient(test, estuary).PublishMaterialization(context.Background(), "acmeCo/dekaf", "", catalog.RawMaterialization{"bindings": []any{}})
+}
 
 func TestPublishMaterialization(test *testing.T) {
 	var estuary *estuarytest.Estuary = &estuarytest.Estuary{PublicationStatus: []string{"queued", "success"}, EncryptionReply: `{"password_sops":"ENC[x]","address":"db","sops":{}}`}
@@ -88,6 +96,102 @@ func TestFailedPublicationsDiscardTheDraft(test *testing.T) {
 	}
 }
 
+func TestLockFailuresNameTheSpec(test *testing.T) {
+	var estuary *estuarytest.Estuary = &estuarytest.Estuary{PublicationStatus: []string{"buildIdLockFailure"}, LockFailures: []string{"acmeCo/orders"}}
+
+	var err error = publishDekaf(test, estuary)
+
+	if err == nil || !strings.HasSuffix(err.Error(), "buildIdLockFailure\n- acmeCo/orders: "+lockFailureDetail) || errors.Is(err, catalog.ErrPublicationConflict) {
+		test.Errorf("error = %v, want the changed spec named, and no conflict on the published one", err)
+	}
+}
+
+func TestPublicationsSurviveOutages(test *testing.T) {
+	var estuary *estuarytest.Estuary = &estuarytest.Estuary{OperationOutages: map[string]int{"Publication": 2}}
+
+	if err := publishDekaf(test, estuary); err != nil {
+		test.Fatal(err)
+	}
+
+	estuary.AssertOperations(test, "LiveSpecs", "CreateDraft", "StageDraftSpecs", "CreatePublication", "Publication", "Publication", "Publication")
+}
+
+func TestOutagesRepeatOnlyIdempotentOperations(test *testing.T) {
+	expectations := map[string]struct {
+		outages    map[string]int
+		failed     bool
+		operations []string
+	}{
+		"idempotent":     {map[string]int{"LiveSpecs": 1, "StageDraftSpecs": 1}, false, []string{"LiveSpecs", "LiveSpecs", "CreateDraft", "StageDraftSpecs", "StageDraftSpecs", "CreatePublication", "Publication"}},
+		"not idempotent": {map[string]int{"CreatePublication": 1}, true, []string{"LiveSpecs", "CreateDraft", "StageDraftSpecs", "CreatePublication", "DeleteDraft"}},
+	}
+
+	for name, expected := range expectations {
+		test.Run(name, func(test *testing.T) {
+			var estuary *estuarytest.Estuary = &estuarytest.Estuary{OperationOutages: expected.outages}
+
+			var err error = publishDekaf(test, estuary)
+
+			if (err != nil) != expected.failed {
+				test.Errorf("error = %v, want a failure = %t", err, expected.failed)
+			}
+
+			estuary.AssertOperations(test, expected.operations...)
+		})
+	}
+}
+
+func TestDeniedStatusReadsFailAtOnce(test *testing.T) {
+	var estuary *estuarytest.Estuary = &estuarytest.Estuary{OperationErrors: map[string]string{"Publication": "access denied"}}
+
+	if err := publishDekaf(test, estuary); err == nil || !strings.Contains(err.Error(), "access denied (FORBIDDEN)") {
+		test.Errorf("error = %v, want the denial", err)
+	}
+
+	estuary.AssertOperations(test, "LiveSpecs", "CreateDraft", "StageDraftSpecs", "CreatePublication", "Publication", "DeleteDraft")
+}
+
+func TestPermanentStatusFailuresStopThePolling(test *testing.T) {
+	expectations := map[string]string{
+		"rejected query":     `{"data":null,"errors":[{"message":"Unknown field \"lockFailures\"","locations":[{"line":6,"column":7}]}]}`,
+		"undecodable reply":  "<html>",
+		"reply without data": "{}",
+	}
+
+	for name, body := range expectations {
+		var estuary *estuarytest.Estuary = &estuarytest.Estuary{OperationReplies: map[string]estuarytest.Reply{"Publication": {Status: http.StatusOK, Body: body}}}
+
+		if err := publishDekaf(test, estuary); err == nil || !strings.Contains(err.Error(), "may still finish") {
+			test.Errorf("%s: error = %v, want it to tell the publication may still finish", name, err)
+		}
+
+		estuary.AssertOperations(test, "LiveSpecs", "CreateDraft", "StageDraftSpecs", "CreatePublication", "Publication", "DeleteDraft")
+	}
+}
+
+func TestUncertainPublicationsAreReported(test *testing.T) {
+	expectations := map[string]struct {
+		reply     estuarytest.Reply
+		uncertain bool
+	}{
+		"gateway timeout":   {estuarytest.Reply{Status: http.StatusGatewayTimeout}, true},
+		"undecodable reply": {estuarytest.Reply{Status: http.StatusOK, Body: "<html>"}, true},
+		"unauthorized":      {estuarytest.Reply{Status: http.StatusUnauthorized}, false},
+		"failed operation":  {estuarytest.Reply{Status: http.StatusOK, Body: `{"errors":[{"message":"draft not found","path":["createPublication"]}]}`}, false},
+		"rejected query":    {estuarytest.Reply{Status: http.StatusOK, Body: `{"errors":[{"message":"Unknown argument"}]}`}, false},
+	}
+
+	for name, expected := range expectations {
+		var estuary *estuarytest.Estuary = &estuarytest.Estuary{OperationReplies: map[string]estuarytest.Reply{"CreatePublication": expected.reply}}
+
+		if err := publishDekaf(test, estuary); err == nil || strings.Contains(err.Error(), "may still finish") != expected.uncertain {
+			test.Errorf("%s: error = %v, want it uncertain = %t", name, err, expected.uncertain)
+		}
+
+		estuary.AssertOperations(test, "LiveSpecs", "CreateDraft", "StageDraftSpecs", "CreatePublication", "DeleteDraft")
+	}
+}
+
 func TestInterruptedPublicationsDiscardTheDraft(test *testing.T) {
 	var estuary *estuarytest.Estuary = &estuarytest.Estuary{PublicationStatus: []string{"queued"}}
 
@@ -95,8 +199,8 @@ func TestInterruptedPublicationsDiscardTheDraft(test *testing.T) {
 
 	defer cancel()
 
-	if err := startClient(test, estuary).PublishMaterialization(ctx, "acmeCo/dekaf", "", catalog.RawMaterialization{"bindings": []any{}}); !errors.Is(err, context.DeadlineExceeded) {
-		test.Errorf("error = %v, want the deadline", err)
+	if err := startClient(test, estuary).PublishMaterialization(ctx, "acmeCo/dekaf", "", catalog.RawMaterialization{"bindings": []any{}}); !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "may still finish") {
+		test.Errorf("error = %v, want the deadline and that the publication may still finish", err)
 	}
 
 	if last := estuary.Operations[len(estuary.Operations)-1]; last != "DeleteDraft" {
@@ -107,7 +211,7 @@ func TestInterruptedPublicationsDiscardTheDraft(test *testing.T) {
 func TestStagingFailuresDiscardTheDraft(test *testing.T) {
 	var estuary *estuarytest.Estuary = &estuarytest.Estuary{OperationErrors: map[string]string{"StageDraftSpecs": "invalid model"}}
 
-	if err := startClient(test, estuary).PublishMaterialization(context.Background(), "acmeCo/dekaf", "", catalog.RawMaterialization{"bindings": []any{}}); err == nil {
+	if err := publishDekaf(test, estuary); err == nil {
 		test.Error("publishing an invalid model didn't fail")
 	}
 
@@ -229,7 +333,7 @@ func TestPublishCaptureDiscoversMissingCollections(test *testing.T) {
 func TestDeleteCatalogEntry(test *testing.T) {
 	var estuary *estuarytest.Estuary = &estuarytest.Estuary{
 		PublicationStatus: []string{"success"},
-		Live:              map[string]estuarytest.LiveSpec{"acmeCo/source": {CatalogType: captureType, LastPubID: "0011"}},
+		Live:              map[string]estuarytest.LiveSpec{"acmeCo/source": {CatalogType: captureType, LastPubID: "0011", Model: json.RawMessage(`{"bindings":[]}`)}},
 	}
 	var client *Client = startClient(test, estuary)
 

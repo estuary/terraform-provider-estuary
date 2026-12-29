@@ -57,6 +57,12 @@ type DraftSpec struct {
 	ExpectPubID string          `json:"expectPubId,omitempty"`
 }
 
+// Reply is an HTTP reply sent as it is.
+type Reply struct {
+	Status int
+	Body   string
+}
+
 // DraftError is why a discovery or publication of a draft failed.
 type DraftError struct {
 	CatalogName string `json:"catalogName"`
@@ -70,8 +76,8 @@ type publication struct {
 	dryRun    bool
 }
 
-// Estuary is an in-memory Estuary whose jobs succeed unless set otherwise. UnmarkedField names a secret field the
-// endpoint schemas don't mark, DefaultImageTag the tag of every image, and Operations and the next record requests.
+// Estuary is an in-memory Estuary whose jobs succeed unless set otherwise. UnmarkedField is a secret no schema marks,
+// OperationOutages how often each operation fails first, and Operations and the next fields record requests.
 type Estuary struct {
 	Live              map[string]LiveSpec
 	Discovered        []DraftSpec
@@ -80,6 +86,9 @@ type Estuary struct {
 	DiscoverStatus    string
 	DraftErrors       []DraftError
 	OperationErrors   map[string]string
+	OperationOutages  map[string]int
+	OperationReplies  map[string]Reply
+	LockFailures      []string
 	EncryptionStatus  int
 	EncryptionReply   string
 	UnmarkedField     string

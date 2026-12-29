@@ -20,6 +20,7 @@ func FakeOptions(serverURL string) Options {
 	options.APIURL = serverURL
 	options.EncryptionURL = serverURL
 	options.PollInterval = 10 * time.Millisecond
+	options.HTTPPolicy.BackoffStart = 10 * time.Millisecond
 
 	return options
 }
@@ -69,10 +70,12 @@ func TestHTTPErrorsQuoteTheMaskedBody(test *testing.T) {
 func TestNewClientValidatesItsOptions(test *testing.T) {
 	var withoutPolling Options = DefaultOptions(estuarytest.Token)
 	var withoutBatches Options = DefaultOptions(estuarytest.Token)
+	var withoutOutages Options = DefaultOptions(estuarytest.Token)
 	var withoutPolicy Options = DefaultOptions(estuarytest.Token)
 
 	withoutPolling.PollInterval = 0
 	withoutBatches.SpecsPerBatch = 0
+	withoutOutages.OutageTimeout = 0
 	withoutPolicy.HTTPPolicy = httpclient.Policy{}
 
 	expectations := map[string]struct {
@@ -83,6 +86,7 @@ func TestNewClientValidatesItsOptions(test *testing.T) {
 		"without token":   {DefaultOptions(""), false},
 		"without polling": {withoutPolling, false},
 		"without batches": {withoutBatches, false},
+		"without outages": {withoutOutages, false},
 		"without policy":  {withoutPolicy, false},
 	}
 

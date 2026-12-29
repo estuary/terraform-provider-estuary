@@ -9,6 +9,8 @@ captures:
         config:
           subdomain: acme-support
           start_date: "2024-01-01T00:00:00Z"
+          advanced:
+            feature_flags: example_flag
           credentials:
             credentials_title: Email & API Token
             username: support-bot@acme.example

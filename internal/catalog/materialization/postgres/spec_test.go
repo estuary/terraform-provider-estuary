@@ -15,6 +15,10 @@ func TestSpec(test *testing.T) {
 	spectest.RunMaterializationSuite[Spec](test, spectest.Connector{Image: ImagePostgres, Name: ConnectorNamePostgres}, spectest.Connector{Image: ImageAmazonAurora, Name: ConnectorNameAmazonAurora}, spectest.Connector{Image: ImageAmazonRDS, Name: ConnectorNameAmazonRDS})
 }
 
+func TestSchemaConformance(test *testing.T) {
+	spectest.AssertConformsToSchema[Config, Resource](test, "password")
+}
+
 func TestEnumTagsMatchLists(test *testing.T) {
 	spectest.AssertEnumTags[Spec](test, auth.DatabaseAuthTypes, sslmode.PostgresModes, materialization.DBTJobTriggerModes, materialization.OnIncompatibleSchemaChanges, materialization.TargetNamingStrategies)
 }

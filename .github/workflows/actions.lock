@@ -3,6 +3,9 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/connector-schemas.yaml':
+        - 'actions/checkout@v5.1.0'
+        - 'actions/setup-go@v7.0.0'
     '.github/workflows/dependency-scan.yaml':
         - 'actions/checkout@v5.1.0'
     '.github/workflows/release.yaml':

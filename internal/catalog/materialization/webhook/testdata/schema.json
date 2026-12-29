@@ -1,0 +1,75 @@
+{
+  "endpoint": {
+    "$id": "https://github.com/estuary/connectors/materialize-webhook/config",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "address": {
+        "description": "Base address URL. Must end in a trailing '/'.",
+        "title": "Address",
+        "type": "string"
+      },
+      "advanced": {
+        "additionalProperties": false,
+        "advanced": true,
+        "description": "Options for advanced users. You should not typically need to modify these.",
+        "properties": {
+          "feature_flags": {
+            "description": "This property is intended for Estuary internal use. You should only modify this field as directed by Estuary support.",
+            "nonsensitive": true,
+            "title": "Feature Flags",
+            "type": "string"
+          }
+        },
+        "title": "Advanced Options",
+        "type": "object"
+      },
+      "headers": {
+        "additionalProperties": false,
+        "properties": {
+          "customHeaders": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "title": "Name",
+                  "type": "string"
+                },
+                "value": {
+                  "secret": true,
+                  "title": "Value",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "title": "Custom Headers",
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "required": [
+      "address"
+    ],
+    "title": "Webhook",
+    "type": "object"
+  },
+  "resource": {
+    "$id": "https://github.com/estuary/connectors/materialize-webhook/resource",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "relativePath": {
+        "description": "Path which is joined with the base Address to build a complete URL",
+        "title": "Relative Path",
+        "type": "string",
+        "x-collection-name": true
+      }
+    },
+    "required": [
+      "relativePath"
+    ],
+    "title": "Webhook URL",
+    "type": "object"
+  }
+}

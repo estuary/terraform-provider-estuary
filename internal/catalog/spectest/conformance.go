@@ -70,6 +70,11 @@ func conformance(path string, mapped reflect.Type, schema map[string]any, root m
 			continue
 		}
 
+		if err := checkType(fields[key].Type, property, root); err != nil {
+			differences = append(differences, fmt.Sprintf("%s: %v", path+key, err))
+			continue
+		}
+
 		var nested reflect.Type = structType(fields[key].Type)
 
 		if nested == nil {
@@ -92,9 +97,83 @@ func conformance(path string, mapped reflect.Type, schema map[string]any, root m
 	return differences
 }
 
+// checkType compares the YAML value type, including list items and typed map values.
+func checkType(mapped reflect.Type, property, root map[string]any) error {
+	for mapped.Kind() == reflect.Pointer {
+		mapped = mapped.Elem()
+	}
+
+	if reference, found := property["$ref"].(string); found {
+		resolved := resolve(reference, root)
+		if resolved == nil {
+			return fmt.Errorf("unresolved schema reference %q", reference)
+		}
+
+		return checkType(mapped, resolved, root)
+	}
+
+	for _, keyword := range []string{"oneOf", "anyOf", "allOf"} {
+		branches, _ := property[keyword].([]any)
+		for _, branch := range branches {
+			nested, _ := branch.(map[string]any)
+			if nested["type"] != "null" {
+				if err := checkType(mapped, nested, root); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	var expected string
+	switch mapped.Kind() {
+	case reflect.Struct, reflect.Map:
+		expected = "object"
+	case reflect.Slice:
+		expected = "array"
+	case reflect.String:
+		expected = "string"
+	case reflect.Bool:
+		expected = "boolean"
+	case reflect.Float32, reflect.Float64:
+		expected = "number"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		expected = "integer"
+	default:
+		return fmt.Errorf("unsupported mapped type %s", mapped)
+	}
+
+	types, many := property["type"].([]any)
+	if !many {
+		if kind, found := property["type"]; found {
+			types = []any{kind}
+		} else if property["properties"] != nil {
+			types = []any{"object"}
+		}
+	}
+	for _, kind := range types {
+		if kind != "null" && kind != expected {
+			return fmt.Errorf("mapped as %s, the schema says %v", expected, kind)
+		}
+	}
+
+	if mapped.Kind() == reflect.Slice {
+		if items, ok := property["items"].(map[string]any); ok {
+			return checkType(mapped.Elem(), items, root)
+		}
+	}
+	if mapped.Kind() == reflect.Map && mapped.Elem().Kind() != reflect.Interface {
+		if values, ok := property["additionalProperties"].(map[string]any); ok {
+			return checkType(mapped.Elem(), values, root)
+		}
+	}
+
+	return nil
+}
+
 func scalarConformance(path string, field reflect.StructField, property map[string]any, schema map[string]any, root map[string]any) []string {
 	var differences []string
-	var schemaSecret bool = property["secret"] == true
+	var schemaSecret bool = property["secret"] == true || property["airbyte_secret"] == true
 
 	if secret := catalog.SecretField(field); secret != schemaSecret {
 		differences = append(differences, fmt.Sprintf("%s: secret is %v, the schema says %v", path, secret, schemaSecret))

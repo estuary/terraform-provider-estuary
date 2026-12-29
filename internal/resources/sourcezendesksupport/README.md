@@ -19,6 +19,7 @@ The resource manages captures on the `source-zendesk-support-native` image only.
   - [`backfill`](#backfill)
   - [`config`](#config)
   - [`config.credentials`](#configcredentials)
+  - [`config.advanced`](#configadvanced)
   - [`bindings`](#bindings)
   - [`bindings.backfill`](#bindingsbackfill)
   - [`bindings.resource`](#bindingsresource)
@@ -148,6 +149,7 @@ Backfill control of the whole capture, as the dashboard's **Backfill** button an
 | `subdomain` | String | Yes | Subdomain of the Zendesk account: `acme` for `https://acme.zendesk.com`. |
 | `start_date` | String | No | Captures only the data created or changed at or after this UTC time, as `YYYY-MM-DDTHH:MM:SSZ`. Defaults to 30 days before the capture is created. |
 | `credentials` | Object | Yes | How the connector authenticates with Zendesk. See [`config.credentials`](#configcredentials). |
+| `advanced` | Object | No | Advanced Zendesk connector settings. See [`config.advanced`](#configadvanced). |
 
 ### `config.credentials`
 
@@ -170,6 +172,12 @@ Backfill control of the whole capture, as the dashboard's **Backfill** button an
 
 > [!TIP]
 > See [API Token Authentication](https://docs.estuary.dev/reference/Connectors/capture-connectors/zendesk-support-native/#api-token-authentication) to generate the API token, and [OAuth2 Authentication](https://docs.estuary.dev/reference/Connectors/capture-connectors/zendesk-support-native/#oauth2-authentication) for what an OAuth client needs.
+
+### `config.advanced`
+
+| Attribute | Type | Required | Description |
+|---|---|---|---|
+| `feature_flags` | String | No | Experimental connector settings. Change them only as directed by Estuary support. |
 
 ### `bindings`
 

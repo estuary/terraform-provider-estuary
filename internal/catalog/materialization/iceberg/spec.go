@@ -175,6 +175,7 @@ type Resource struct {
 	Table                     string            `yaml:"table" x-collection-name:"true" description:"Iceberg table to materialize into. The connector creates it when missing."`
 	Namespace                 string            `yaml:"namespace,omitempty" x-schema-name:"true" description:"Namespace of the table, overriding config.namespace."`
 	AdditionalTableProperties map[string]string `yaml:"additional_table_properties,omitempty" description:"Iceberg table properties set when the table is created (e.g., 'write.parquet.compression-codec' = 'zstd'). They can't be changed afterwards."`
+	PartitionBy               string            `yaml:"partition_by,omitempty" description:"Comma-separated field names or Spark partition transforms such as days(created_at), bucket(16, id). Changes apply to new writes. Existing data keeps its partitioning until rewritten."`
 }
 
 // Binding maps a source collection to its Iceberg table.

@@ -56,6 +56,13 @@ func newResource[D Document[D, S], S any](connector Connector, catalogType catal
 	}
 }
 
+// ConnectorConfig returns the registered connector and the type of its endpoint configuration.
+func (entryResource *entryResource[D, S]) ConnectorConfig() (Connector, reflect.Type) {
+	config, _ := reflect.TypeFor[D]().FieldByName("Config")
+
+	return entryResource.connector, config.Type
+}
+
 func (entryResource *entryResource[D, S]) Metadata(_ context.Context, metadataReq resource.MetadataRequest, metadataResp *resource.MetadataResponse) {
 	metadataResp.TypeName = entryResource.connector.typeName(metadataReq.ProviderTypeName)
 }

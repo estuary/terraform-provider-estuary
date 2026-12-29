@@ -230,7 +230,7 @@ var resources []func() resource.Resource = []func() resource.Resource{
 }
 ```
 
-**4. Add tests and samples.** Put sample catalog specs under `testdata/`, and run the shared suite against them. Test the resource in its own package, not in `builder` (see [Testing](#testing)).
+**4. Add tests and samples.** Put sample catalog specs under `testdata/` and run the shared suite against them. Fetch the [connector schema snapshot](#connector-schema-drift) and add a `TestSchemaConformance` test. Test the resource in its own package, not in `builder` (see [Testing](#testing)).
 
 **5. Document it.** Add the example, the connector `README.md` and a row in the [Connectors](#connectors) table (see [Documentation](#documentation)).
 
@@ -241,6 +241,10 @@ Every spec runs the shared conformance suite, plus its own checks on the samples
 ```go
 func TestSpec(test *testing.T) {
 	spectest.RunMaterializationSuite[Spec](test, spectest.Connector{Image: Image, Name: ConnectorName})
+}
+
+func TestSchemaConformance(test *testing.T) {
+	spectest.AssertConformsToSchema[Config, Resource](test)
 }
 ```
 
@@ -270,6 +274,29 @@ go test ./internal/catalog/materialization/webhook/ -run TestSpec -v
 ```
 
 `internal/provider/registry_test.go` fails when an attribute is missing a description. It walks every resource attribute, nested ones included, and every data source attribute. Data source schemas are flat (`name` and `live_bindings`), so a top-level check covers them.
+
+#### Connector schema drift
+
+Pull requests check each connector's Go types against `testdata/schema.json` without fetching live schemas. The shared conformance test compares YAML keys, types, secret flags and enums in the endpoint and binding resource. It also checks for required fields that would drop a valid zero value. Document any deliberate exceptions in the connector's test.
+
+To check the snapshots themselves, start Docker and run `go run ./tools/checkschemas` from the repository root. The checker runs `flowctl raw spec` for each public image tag in the provider registry. It needs no Estuary token or registry login. The first run downloads the images and can take several minutes.
+
+The checker reports added, removed and changed JSON paths. It compares all schema fields, including descriptions, and ignores JSON object key order and formatting. Dekaf has no image and uses only its local conformance test.
+
+The [Connector schema drift workflow](.github/workflows/connector-schemas.yaml) checks `main` on Mondays at 09:17 UTC and on manual runs. Confirmed drift fails the workflow and opens one **Connector schema drift** issue. Further drift updates that open issue with the latest image tags, changed paths and run link. Keep notes below the end marker or in comments. Close the issue after verifying the fix. Clean runs and failed image checks leave issues untouched.
+
+Only the reporting job has `issues: write` permission. It uses GitHub's built-in token. No extra secrets are needed, and the workflow never writes snapshots.
+
+To review a change or add a new connector, run these commands from the repository root.
+
+```bash
+go run ./tools/checkschemas -update
+git status --short internal/catalog
+git diff -- internal/catalog
+go test ./internal/catalog/... ./tools/checkschemas
+```
+
+Inspect new snapshot files too. If variants sharing a snapshot diverge, give the variant its own snapshot and conformance test, as for Amazon DocumentDB. Update the Go mappings, samples, connector README and generated docs together, then rerun the read-only check.
 
 ### Documentation
 

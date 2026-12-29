@@ -13,6 +13,10 @@ func TestSpec(test *testing.T) {
 	spectest.RunMaterializationSuite[Spec](test, spectest.Connector{Image: ImageMySQL, Name: ConnectorNameMySQL}, spectest.Connector{Image: ImageAmazonAurora, Name: ConnectorNameAmazonAurora}, spectest.Connector{Image: ImageAmazonRDS, Name: ConnectorNameAmazonRDS})
 }
 
+func TestSchemaConformance(test *testing.T) {
+	spectest.AssertConformsToSchema[Config, Resource](test)
+}
+
 func TestEnumTagsMatchLists(test *testing.T) {
 	spectest.AssertEnumTags[Spec](test, sslmode.MySQLModes, materialization.DBTJobTriggerModes, materialization.OnIncompatibleSchemaChanges, materialization.TargetNamingStrategies)
 }

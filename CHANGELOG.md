@@ -11,6 +11,9 @@ BREAKING CHANGES:
 ENHANCEMENTS:
 
 * `resource/estuary_source_postgres`, `resource/estuary_source_aurora_postgres`, `resource/estuary_source_rds_postgres`: Add `credentials.aws_rds_endpoint`, the RDS or Aurora endpoint the connector generates its AWS IAM tokens for when `address` points at a PrivateLink endpoint or a load balancer.
+* `resource/estuary_source_zendesk_support` now supports `config.advanced.feature_flags`.
+* `resource/estuary_materialization_iceberg` now supports `bindings.resource.partition_by`.
+* `resource/estuary_materialization_kafka` now supports `bindings.resource.avro_record_name`, `config.advanced.feature_flags` and `subject_name_strategy` in both `config.schema_registry` and `bindings.resource`.
 
 ## 0.1.3 (December 21, 2026)
 

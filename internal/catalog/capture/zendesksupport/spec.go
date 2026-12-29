@@ -34,11 +34,17 @@ type Credentials struct {
 	AccessTokenExpiresAt string `yaml:"access_token_expires_at,omitempty" description:"UTC time access_token expires at, as YYYY-MM-DDTHH:MM:SSZ, with 'OAuth Credentials'. The connector replaces it with each new access token, so Terraform sets it and never reads it back. Leave it out of a capture authenticated through the dashboard login. Write-only."`
 }
 
+// Advanced holds optional Zendesk connector settings.
+type Advanced struct {
+	FeatureFlags string `yaml:"feature_flags,omitempty" description:"Experimental connector settings. Change them only as directed by Estuary support."`
+}
+
 // Config is the source-zendesk-support-native connector configuration.
 type Config struct {
 	Subdomain   string      `yaml:"subdomain" description:"Subdomain of the Zendesk account: 'acme' for https://acme.zendesk.com."`
 	StartDate   string      `yaml:"start_date,omitempty" description:"Captures only the data created or changed at or after this UTC time, as YYYY-MM-DDTHH:MM:SSZ. Defaults to 30 days before the capture is created."`
 	Credentials Credentials `yaml:"credentials" description:"How the connector authenticates with Zendesk."`
+	Advanced    *Advanced   `yaml:"advanced,omitempty" description:"Advanced Zendesk connector settings."`
 }
 
 // Resource identifies the captured Zendesk Support stream and its polling interval.

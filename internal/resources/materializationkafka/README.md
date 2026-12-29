@@ -20,6 +20,7 @@ This resource manages an [Apache Kafka](https://docs.estuary.dev/reference/Conne
   - [`config`](#config)
   - [`config.credentials`](#configcredentials)
   - [`config.schema_registry`](#configschema_registry)
+  - [`config.advanced`](#configadvanced)
   - [`backfill`](#backfill)
   - [`bindings`](#bindings)
   - [`bindings.backfill`](#bindingsbackfill)
@@ -188,6 +189,7 @@ Bindings Estuary adds get their `topic` from their collection name, as other con
 | `avro_logical_types` | Bool | No | Registers Avro schemas with logical types, so date-time fields such as `flow_published_at` are timestamps instead of strings. Defaults to `true`. Changing it on an existing materialization changes the type of those fields in its topics, which can break their consumers. |
 | `topic_partitions` | Number | No | Number of partitions of the topics the connector creates. Defaults to `6`. |
 | `topic_replication_factor` | Number | No | Replication factor of the topics the connector creates. Defaults to `3`. |
+| `advanced` | Object | No | Advanced Kafka connector settings. See [`config.advanced`](#configadvanced). |
 
 ### `config.credentials`
 
@@ -207,6 +209,13 @@ Bindings Estuary adds get their `topic` from their collection name, as other con
 | `username` | String | Yes | User of the schema registry, the key of a Confluent Cloud schema registry API key. |
 | `password` | String | Yes | Password of the schema registry user, the secret of a Confluent Cloud schema registry API key. Write-only, see the note above. |
 | `password_hash` | String | Read-only | Salted hash of `password`, used to detect when it changes. |
+| `subject_name_strategy` | String | No | `Unique` (default) names each subject after the topic and a hash of the schema. `TopicNameStrategy` registers new versions under `<topic>-key` and `<topic>-value`. |
+
+### `config.advanced`
+
+| Attribute | Type | Required | Description |
+|---|---|---|---|
+| `feature_flags` | String | No | Experimental connector settings. Change them only as directed by Estuary support. |
 
 ### `backfill`
 
@@ -248,6 +257,8 @@ Backfill control of the binding. See [Backfill Control](../../../docs/guides/bac
 | Attribute | Type | Required | Description |
 |---|---|---|---|
 | `topic` | String | Yes | Kafka topic to materialize into, which the connector creates when it doesn't exist. Changing it on an existing binding moves it to a new topic, which the connector backfills from the start of the collection, leaving the old topic in place. |
+| `avro_record_name` | String | No | Full Avro record name for this topic, such as `com.example.orders.Order`. Changing it leaves records with both names in the topic. |
+| `subject_name_strategy` | String | No | Overrides `config.schema_registry.subject_name_strategy` for this topic with `Unique` or `TopicNameStrategy`. |
 
 ### `bindings.fields`
 

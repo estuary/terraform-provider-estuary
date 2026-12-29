@@ -1,0 +1,78 @@
+name: Connector schema drift
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# Serialize manual and scheduled runs so only one run can open the tracking issue.
+concurrency:
+  group: connector-schema-drift
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      detected: ${{ steps.compare.outputs.detected }}
+      drift: ${{ steps.compare.outputs.drift }}
+    steps:
+      - uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - uses: ./.github/actions/setup-flowctl
+
+      # go run collapses nonzero exit codes. The binary reserves 3 for confirmed drift.
+      - name: Compare snapshots with public connector images
+        id: compare
+        run: |
+          go build -o "$RUNNER_TEMP/checkschemas" ./tools/checkschemas
+          report="$RUNNER_TEMP/drift.txt"
+          status=0
+          "$RUNNER_TEMP/checkschemas" > "$report" || status=$?
+          cat "$report"
+          if [ "$status" -eq 3 ]; then
+            # Keep the issue below GitHub's body limit. The log holds the full diff.
+            head -c 48000 "$report" > "$report.short"
+            encoded=$(base64 -w 0 "$report.short")
+            echo "drift=$encoded" >> "$GITHUB_OUTPUT"
+            echo "detected=true" >> "$GITHUB_OUTPUT"
+          else
+            exit "$status"
+          fi
+
+  report:
+    needs: check
+    if: needs.check.outputs.detected == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Open or update the drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRIFT: ${{ needs.check.outputs.drift }}
+        run: |
+          printf '%s' "$DRIFT" | base64 --decode > "$RUNNER_TEMP/drift.txt"
+          bash tools/checkschemas/report.sh "$RUNNER_TEMP/drift.txt"
+
+      - name: Fail the workflow on drift
+        run: |
+          echo "::error::Connector schemas differ from the checked-in snapshots."
+          exit 1

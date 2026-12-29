@@ -467,6 +467,7 @@ Backfill control of the binding. See [Backfill Control](../../../docs/guides/bac
 | `table` | String | Yes | Iceberg table to materialize into. The connector creates it when missing, with the casing of `config.advanced.table_identifier_case`. Changing it on an existing binding moves it to a new table, which the connector backfills from the start of the collection, leaving the old table in place. |
 | `namespace` | String | No | Namespace of the table, overriding `config.namespace`. Omitted, it keeps the live one, and a new binding gets the one `target_naming` names, as in the dashboard, or the endpoint default without `target_naming`. Changing it on an existing binding moves it to a new table, which the connector backfills from the start of the collection, leaving the old table in place. |
 | `additional_table_properties` | Map of Strings | No | Iceberg table properties set when the table is created (e.g., `{ "write.parquet.compression-codec" = "zstd" }`). They can't be changed afterwards. |
+| `partition_by` | String | No | Comma-separated field names or Spark partition transforms such as `days(created_at), bucket(16, id)`. Changes apply to new writes. Existing data keeps its partitioning until rewritten. |
 
 > [!TIP]
 > Iceberg tables can't be truncated, so a backfill drops the table and creates it again, which also applies `additional_table_properties` again. See [Schema changes during backfill](https://docs.estuary.dev/reference/backfilling-data/#schema-changes-during-backfill).

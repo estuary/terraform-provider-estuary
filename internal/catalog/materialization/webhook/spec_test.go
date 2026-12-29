@@ -14,6 +14,10 @@ func TestSpec(test *testing.T) {
 	spectest.RunMaterializationSuite[Spec](test, spectest.Connector{Image: Image, Name: ConnectorName})
 }
 
+func TestSchemaConformance(test *testing.T) {
+	spectest.AssertConformsToSchema[Config, Resource](test)
+}
+
 func TestEnumTagsMatchLists(test *testing.T) {
 	spectest.AssertEnumTags[Spec](test, materialization.OnIncompatibleSchemaChanges, materialization.TargetNamingStrategies)
 }

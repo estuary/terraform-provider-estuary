@@ -57,11 +57,28 @@ type Credentials struct {
 	kafka.SASL `yaml:",inline"`
 }
 
+// SubjectNameStrategy determines how the connector names Avro schema subjects.
+type SubjectNameStrategy string
+
+const (
+	SubjectNameUnique SubjectNameStrategy = "Unique"
+	SubjectNameTopic  SubjectNameStrategy = "TopicNameStrategy"
+)
+
+// SubjectNameStrategies lists the supported schema registry naming strategies.
+var SubjectNameStrategies = []SubjectNameStrategy{SubjectNameUnique, SubjectNameTopic}
+
+// Advanced holds optional Kafka connector settings.
+type Advanced struct {
+	FeatureFlags string `yaml:"feature_flags,omitempty" description:"Experimental connector settings. Change them only as directed by Estuary support."`
+}
+
 // SchemaRegistry is the schema registry Avro schemas are registered in.
 type SchemaRegistry struct {
-	Endpoint string `yaml:"endpoint" credentials:"forbidden" description:"URL of the schema registry API (e.g., 'https://psrc-12345.us-east-2.aws.confluent.cloud'). The plan rejects credentials in it, such as user:password@ or a password, token, API key or signature option, as state and logs would hold them in plain text: set them in username and password. Credentials found in the live value show as ***."`
-	Username string `yaml:"username" description:"User of the schema registry, the key of a Confluent Cloud schema registry API key."`
-	Password string `yaml:"password" description:"Password of the schema registry user, the secret of a Confluent Cloud schema registry API key. Write-only."`
+	Endpoint            string              `yaml:"endpoint" credentials:"forbidden" description:"URL of the schema registry API (e.g., 'https://psrc-12345.us-east-2.aws.confluent.cloud'). The plan rejects credentials in it, such as user:password@ or a password, token, API key or signature option, as state and logs would hold them in plain text: set them in username and password. Credentials found in the live value show as ***."`
+	Username            string              `yaml:"username" description:"User of the schema registry, the key of a Confluent Cloud schema registry API key."`
+	Password            string              `yaml:"password" description:"Password of the schema registry user, the secret of a Confluent Cloud schema registry API key. Write-only."`
+	SubjectNameStrategy SubjectNameStrategy `yaml:"subject_name_strategy,omitempty" enum:"Unique,TopicNameStrategy" description:"'Unique' (default) names each subject after the topic and a hash of the schema. 'TopicNameStrategy' registers new versions under the topic name followed by '-key' or '-value'."`
 }
 
 // Config is the materialize-kafka connector configuration. AvroLogicalTypes is a pointer because the connector's
@@ -75,11 +92,14 @@ type Config struct {
 	AvroLogicalTypes       *bool           `yaml:"avro_logical_types,omitempty" description:"Registers Avro schemas with logical types, so date-time fields such as flow_published_at are timestamps instead of strings. Defaults to true. Changing it on an existing materialization changes the type of those fields in its topics, which can break their consumers."`
 	TopicPartitions        int             `yaml:"topic_partitions,omitempty" description:"Number of partitions of the topics the connector creates. Defaults to 6."`
 	TopicReplicationFactor int             `yaml:"topic_replication_factor,omitempty" description:"Replication factor of the topics the connector creates. Defaults to 3."`
+	Advanced               *Advanced       `yaml:"advanced,omitempty" description:"Advanced Kafka connector settings."`
 }
 
 // Resource identifies the target Kafka topic.
 type Resource struct {
-	Topic string `yaml:"topic" x-collection-name:"true" description:"Kafka topic to materialize into, which the connector creates when it doesn't exist."`
+	Topic               string              `yaml:"topic" x-collection-name:"true" description:"Kafka topic to materialize into, which the connector creates when it doesn't exist."`
+	AvroRecordName      string              `yaml:"avro_record_name,omitempty" description:"Full Avro record name for this topic, such as com.example.orders.Order. Changing it leaves records with both names in the topic."`
+	SubjectNameStrategy SubjectNameStrategy `yaml:"subject_name_strategy,omitempty" enum:"Unique,TopicNameStrategy" description:"Overrides config.schema_registry.subject_name_strategy for this topic with 'Unique' or 'TopicNameStrategy'."`
 }
 
 // Binding maps a source collection to its Kafka topic.

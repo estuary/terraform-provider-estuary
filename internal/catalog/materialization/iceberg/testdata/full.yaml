@@ -41,6 +41,7 @@ materializations:
         source: acmeCo/orders
       - resource:
           table: customers
+          partition_by: days(created_at)
           namespace: crm
           additional_table_properties:
             write.parquet.compression-codec: zstd
